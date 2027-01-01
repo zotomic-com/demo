@@ -76,6 +76,7 @@ export function AdminDashboard() {
   const [pDesc, setPDesc] = useState('');
   const [pImage, setPImage] = useState('');
   const [pPublished, setPPublished] = useState(true);
+  const [productError, setProductError] = useState('');
 
   // Delivery partner quick add
   const [dpName, setDpName] = useState('');
@@ -148,6 +149,7 @@ export function AdminDashboard() {
     setPDesc('');
     setPImage('');
     setPPublished(true);
+    setProductError('');
     setProductModalOpen(true);
   };
 
@@ -163,12 +165,14 @@ export function AdminDashboard() {
     setPDesc(p.description);
     setPImage(p.image);
     setPPublished(p.published);
+    setProductError('');
     setProductModalOpen(true);
   };
 
-  const handleSaveProduct = (e: FormEvent) => {
+  const handleSaveProduct = async (e: FormEvent) => {
     e.preventDefault();
     if (!pName.trim()) return;
+    setProductError('');
     const slug = pName
       .trim()
       .toLowerCase()
@@ -176,7 +180,7 @@ export function AdminDashboard() {
       .replace(/(^-|-$)/g, '');
 
     if (editingProductId) {
-      updateProduct(editingProductId, {
+      const ok = await updateProduct(editingProductId, {
         name: pName.trim(),
         category: pCategory.trim(),
         sku: pSku.trim(),
@@ -188,8 +192,12 @@ export function AdminDashboard() {
         image: pImage.trim(),
         published: pPublished,
       });
+      if (!ok) {
+        setProductError('Could not save the product. Check that the SKU and slug are unique.');
+        return;
+      }
     } else {
-      addProduct({
+      const created = await addProduct({
         slug: slug || `product-${Date.now()}`,
         name: pName.trim(),
         category: pCategory.trim() || 'Bottles',
@@ -215,6 +223,10 @@ export function AdminDashboard() {
         featured: false,
         published: pPublished,
       });
+      if (!created) {
+        setProductError('Could not create the product. Check that the SKU and slug are unique.');
+        return;
+      }
     }
     setProductModalOpen(false);
   };
@@ -953,6 +965,8 @@ export function AdminDashboard() {
             </div>
 
             <ImageField label="Product Image" value={pImage} onChange={setPImage} />
+
+            {productError && <div className="inline-error">{productError}</div>}
 
             <label className="checkbox-label mt-sm">
               <input

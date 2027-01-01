@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -28,6 +29,20 @@ import {
   isValidGtmId,
   isValidTikTokPixelId,
 } from '../lib/crypto';
+import {
+  deliveryPatchToRow,
+  deliveryToRow,
+  gatewayPatchToRow,
+  loadStoreData,
+  mapCommentRow,
+  mapProductRow,
+  mapReviewRow,
+  productPatchToRow,
+  productToRow,
+  sanitizePublicMenus,
+  toNumber,
+  toText,
+} from '../lib/db';
 import { toPoliteError } from '../lib/errors';
 import { checkRateLimit } from '../lib/rateLimit';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
@@ -40,6 +55,7 @@ import type {
   Order,
   OrderCustomer,
   OrderStatus,
+  OrderTimelineEvent,
   PaymentGatewayConfig,
   PaymentGatewayId,
   Product,
@@ -71,20 +87,21 @@ const DEFAULT_STATE: StoreState = {
   bag: [],
 };
 
-function sanitizePublicMenus(headerCms: HeaderCMS, footerCms: FooterCMS) {
-  return {
-    headerCms: {
-      ...headerCms,
-      menuItems: (headerCms.menuItems ?? []).filter((item) => item.target !== 'admin'),
-    },
-    footerCms: {
-      ...footerCms,
-      links: (footerCms.links ?? []).filter((link) => link.target !== 'admin'),
-    },
-  };
+function newUuid(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      const v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
 }
 
 function loadInitialState(): StoreState {
+  // Supabase is the single source of truth when configured — never hydrate from localStorage.
+  if (isSupabaseConfigured) return DEFAULT_STATE;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STATE;
@@ -111,6 +128,7 @@ function loadInitialState(): StoreState {
 }
 
 function loadInitialSessionUserId(): string | null {
+  if (isSupabaseConfigured) return null;
   try {
     return (
       window.localStorage.getItem(SESSION_KEY) ||
@@ -120,6 +138,15 @@ function loadInitialSessionUserId(): string | null {
   } catch {
     return null;
   }
+}
+
+export interface PublicOrderTracking {
+  orderNumber: string;
+  trackingCode: string;
+  deliveryPartnerName: string;
+  paymentMethodName: string;
+  status: OrderStatus;
+  timeline: OrderTimelineEvent[];
 }
 
 export interface StoreContextValue {
@@ -169,14 +196,14 @@ export interface StoreContextValue {
   bagSubtotal: number;
 
   // Products (Admin only)
-  addProduct: (product: Omit<Product, 'id' | 'createdAt'>) => Product | null;
-  updateProduct: (id: string, patch: Partial<Product>) => void;
-  deleteProduct: (id: string) => void;
+  addProduct: (product: Omit<Product, 'id' | 'createdAt'>) => Promise<Product | null>;
+  updateProduct: (id: string, patch: Partial<Product>) => Promise<boolean>;
+  deleteProduct: (id: string) => Promise<boolean>;
 
   // Reviews & Comments
-  addReview: (review: Omit<Review, 'id' | 'helpfulCount' | 'createdAt'>) => { ok: boolean; error?: string };
-  markReviewHelpful: (reviewId: string) => void;
-  addComment: (comment: Omit<ProductComment, 'id' | 'createdAt'>) => { ok: boolean; error?: string };
+  addReview: (review: Omit<Review, 'id' | 'helpfulCount' | 'createdAt'>) => Promise<{ ok: boolean; error?: string }>;
+  markReviewHelpful: (reviewId: string) => Promise<void>;
+  addComment: (comment: Omit<ProductComment, 'id' | 'createdAt'>) => Promise<{ ok: boolean; error?: string }>;
 
   // Orders
   placeOrder: (params: {
@@ -185,17 +212,18 @@ export interface StoreContextValue {
     paymentReference?: string;
     deliveryPartnerId: string;
     items?: BagItem[];
-  }) => { ok: boolean; order?: Order; error?: string };
+  }) => Promise<{ ok: boolean; order?: Order; error?: string }>;
   updateOrder: (
     id: string,
     patch: { status?: OrderStatus; trackingCode?: string; deliveryPartnerId?: string; note?: string }
-  ) => void;
+  ) => Promise<void>;
+  trackOrderPublic: (query: string) => Promise<PublicOrderTracking | null>;
 
   // Gateways & Delivery (Admin only)
-  updatePaymentGateway: (id: PaymentGatewayId, patch: Partial<PaymentGatewayConfig>) => void;
-  addDeliveryPartner: (partner: Omit<DeliveryPartner, 'id'>) => void;
-  updateDeliveryPartner: (id: string, patch: Partial<DeliveryPartner>) => void;
-  deleteDeliveryPartner: (id: string) => void;
+  updatePaymentGateway: (id: PaymentGatewayId, patch: Partial<PaymentGatewayConfig>) => Promise<void>;
+  addDeliveryPartner: (partner: Omit<DeliveryPartner, 'id'>) => Promise<void>;
+  updateDeliveryPartner: (id: string, patch: Partial<DeliveryPartner>) => Promise<void>;
+  deleteDeliveryPartner: (id: string) => Promise<void>;
 
   // CMS (Admin only)
   updateLandingCms: (patch: Partial<LandingCMS>) => void;
@@ -213,6 +241,16 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<StoreState>(loadInitialState);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  // Every state transition goes through this helper so stateRef never goes stale.
+  const updateState = useCallback((updater: (prev: StoreState) => StoreState) => {
+    const next = updater(stateRef.current);
+    stateRef.current = next;
+    setState(next);
+  }, []);
+
   const [sessionUserId, setSessionUserId] = useState<string | null>(loadInitialSessionUserId);
   const [supabaseUser, setSupabaseUser] = useState<UserProfile | null>(null);
   const [route, setRoute] = useState<RouteName>('home');
@@ -221,18 +259,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [resetCodes, setResetCodes] = useState<Record<string, string>>({});
+  const settingQueues = useRef<Record<string, Promise<void>>>({});
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  // Local fallback persistence ONLY when Supabase is not configured.
   useEffect(() => {
+    if (isSupabaseConfigured) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Ignore storage quota issues quietly
     }
   }, [state]);
+
+  // Remove any legacy browser-stored store data once Supabase is configured.
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(SESSION_KEY);
+      window.sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   // Listen to Supabase Auth when public env vars are configured
   useEffect(() => {
@@ -291,6 +344,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const currentUser = useMemo(() => {
+    if (isSupabaseConfigured) return supabaseUser;
+    return state.users.find((u) => u.id === sessionUserId) ?? null;
+  }, [supabaseUser, state.users, sessionUserId]);
+
+  const isAdmin = currentUser?.role === 'admin';
+
+  // Load the complete storefront/admin dataset from Supabase (source of truth).
+  const reloadData = useCallback(async () => {
+    const client = supabase;
+    if (!client) return;
+    try {
+      const snapshot = await loadStoreData(client, {
+        isAdmin,
+        userId: currentUser?.id ?? null,
+      });
+      updateState((prev) => ({ ...prev, ...snapshot }));
+    } catch (err) {
+      console.warn('Could not load store data from Supabase', err);
+    }
+  }, [currentUser?.id, isAdmin, updateState]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    void reloadData();
+  }, [reloadData]);
+
   // Safely apply SEO & verification meta tags in document.head
   useEffect(() => {
     const { gscVerificationToken, allowIndexing } = state.tracking;
@@ -317,13 +397,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setMeta('robots', allowIndexing ? 'index, follow' : 'noindex, nofollow');
   }, [state.tracking.gscVerificationToken, state.tracking.allowIndexing]);
 
-  const currentUser = useMemo(() => {
-    if (isSupabaseConfigured) return supabaseUser;
-    return state.users.find((u) => u.id === sessionUserId) ?? null;
-  }, [supabaseUser, state.users, sessionUserId]);
-
-  const isAdmin = currentUser?.role === 'admin';
-
   const hasAdminAccount = useMemo(
     () => (isSupabaseConfigured ? true : state.users.some((u) => u.role === 'admin')),
     [state.users]
@@ -337,9 +410,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return true;
   }, [currentUser]);
 
-  const trackEvent = useCallback((eventName: string, detail: string) => {
-    setState((prev) => {
-      const t = prev.tracking;
+  const trackEvent = useCallback(
+    (eventName: string, detail: string) => {
+      const t = stateRef.current.tracking;
       const now = new Date().toISOString();
       const newLogs: TrackingEventLog[] = [];
 
@@ -375,10 +448,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      if (newLogs.length === 0) return prev;
-      return { ...prev, trackingLogs: [...newLogs, ...prev.trackingLogs].slice(0, 60) };
-    });
-  }, []);
+      if (newLogs.length === 0) return;
+      updateState((prev) => ({
+        ...prev,
+        trackingLogs: [...newLogs, ...prev.trackingLogs].slice(0, 60),
+      }));
+
+      if (supabase) {
+        const client = supabase;
+        void client
+          .from('tracking_logs')
+          .insert(
+            newLogs.map((log) => ({
+              channel: log.channel,
+              event_name: log.eventName,
+              detail: log.detail.slice(0, 300),
+              created_at: log.timestamp,
+            }))
+          )
+          .then(({ error }) => {
+            if (error) console.warn('Could not persist tracking log', error.message);
+          });
+      }
+    },
+    [updateState]
+  );
 
   const navigate = useCallback(
     (nextRoute: RouteName, opts?: { slug?: string; hash?: string; accountTab?: string }) => {
@@ -456,7 +550,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      const user = state.users.find((u) => u.email.toLowerCase() === normalized);
+      const user = stateRef.current.users.find((u) => u.email.toLowerCase() === normalized);
       if (!user) {
         return { ok: false, error: 'We could not sign you in. Please check your email and password.' };
       }
@@ -467,7 +561,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       persistSession(user.id, remember);
       return { ok: true, role: user.role };
     },
-    [state.users]
+    []
   );
 
   const signup = useCallback(
@@ -504,7 +598,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      if (state.users.some((u) => u.email.toLowerCase() === normalized)) {
+      if (stateRef.current.users.some((u) => u.email.toLowerCase() === normalized)) {
         return { ok: false, error: 'An account with this email already exists. Please sign in instead.' };
       }
 
@@ -526,11 +620,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         wishlist: [],
         createdAt: new Date().toISOString(),
       };
-      setState((prev) => ({ ...prev, users: [...prev.users, user] }));
+      updateState((prev) => ({ ...prev, users: [...prev.users, user] }));
       persistSession(user.id, remember);
       return { ok: true, role: 'customer' as const };
     },
-    [state.users]
+    [updateState]
   );
 
   const logout = useCallback(() => {
@@ -567,7 +661,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      const user = state.users.find((u) => u.email.toLowerCase() === normalized);
+      const user = stateRef.current.users.find((u) => u.email.toLowerCase() === normalized);
       if (!user) {
         // Polite generic message so account enumeration is prevented
         return { ok: true, code: undefined };
@@ -576,7 +670,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setResetCodes((prev) => ({ ...prev, [normalized]: code }));
       return { ok: true, code };
     },
-    [state.users]
+    []
   );
 
   const completePasswordReset = useCallback(
@@ -590,7 +684,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const salt = createSalt();
       const passwordHash = await hashPassword(newPassword, salt);
-      setState((prev) => ({
+      updateState((prev) => ({
         ...prev,
         users: prev.users.map((u) =>
           u.email.toLowerCase() === normalized ? { ...u, salt, passwordHash } : u
@@ -603,7 +697,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true };
     },
-    [resetCodes]
+    [resetCodes, updateState]
   );
 
   const updateProfile = useCallback(
@@ -637,20 +731,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       if (patch.email) {
         const normalized = patch.email.trim().toLowerCase();
-        const conflict = state.users.find(
+        const conflict = stateRef.current.users.find(
           (u) => u.id !== currentUser.id && u.email.toLowerCase() === normalized
         );
         if (conflict) return { ok: false, error: 'That email address is already in use.' };
         patch = { ...patch, email: normalized };
       }
 
-      setState((prev) => ({
+      updateState((prev) => ({
         ...prev,
         users: prev.users.map((u) => (u.id === currentUser.id ? { ...u, ...patch } : u)),
       }));
       return { ok: true };
     },
-    [currentUser, state.users]
+    [currentUser, updateState]
   );
 
   const changePassword = useCallback(
@@ -676,7 +770,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const salt = createSalt();
       const passwordHash = await hashPassword(newPassword, salt);
-      setState((prev) => ({
+      updateState((prev) => ({
         ...prev,
         users: prev.users.map((u) =>
           u.id === currentUser.id ? { ...u, salt, passwordHash } : u
@@ -684,7 +778,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }));
       return { ok: true };
     },
-    [currentUser]
+    [currentUser, updateState]
   );
 
   const toggleWishlist = useCallback(
@@ -720,7 +814,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         );
         return;
       }
-      setState((prev) => ({
+      updateState((prev) => ({
         ...prev,
         users: prev.users.map((u) => {
           if (u.id !== currentUser.id) return u;
@@ -734,7 +828,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }),
       }));
     },
-    [currentUser, navigate]
+    [currentUser, navigate, updateState]
   );
 
   const isWishlisted = useCallback(
@@ -744,7 +838,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const addToBag = useCallback(
     (item: BagItem, openDrawer = true) => {
-      setState((prev) => {
+      updateState((prev) => {
         const idx = prev.bag.findIndex(
           (b) =>
             b.productId === item.productId &&
@@ -762,26 +856,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       trackEvent('AddToCart', `${item.name} (${item.sizeLabel}) x${item.qty}`);
       if (openDrawer) setDrawerOpen(true);
     },
-    [trackEvent]
+    [trackEvent, updateState]
   );
 
-  const updateBagQty = useCallback((index: number, delta: number) => {
-    setState((prev) => {
-      const nextBag = [...prev.bag];
-      const nextQty = nextBag[index].qty + delta;
-      if (nextQty <= 0) nextBag.splice(index, 1);
-      else nextBag[index] = { ...nextBag[index], qty: nextQty };
-      return { ...prev, bag: nextBag };
-    });
-  }, []);
+  const updateBagQty = useCallback(
+    (index: number, delta: number) => {
+      updateState((prev) => {
+        const nextBag = [...prev.bag];
+        const nextQty = nextBag[index].qty + delta;
+        if (nextQty <= 0) nextBag.splice(index, 1);
+        else nextBag[index] = { ...nextBag[index], qty: nextQty };
+        return { ...prev, bag: nextBag };
+      });
+    },
+    [updateState]
+  );
 
-  const removeBagItem = useCallback((index: number) => {
-    setState((prev) => ({ ...prev, bag: prev.bag.filter((_, i) => i !== index) }));
-  }, []);
+  const removeBagItem = useCallback(
+    (index: number) => {
+      updateState((prev) => ({ ...prev, bag: prev.bag.filter((_, i) => i !== index) }));
+    },
+    [updateState]
+  );
 
   const clearBag = useCallback(() => {
-    setState((prev) => ({ ...prev, bag: [] }));
-  }, []);
+    updateState((prev) => ({ ...prev, bag: [] }));
+  }, [updateState]);
 
   const bagCount = useMemo(
     () => state.bag.reduce((sum, item) => sum + item.qty, 0),
@@ -792,134 +892,319 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [state.bag]
   );
 
-  // Admin-only mutations (enforced in UI + strictly enforced by PostgreSQL RLS on Supabase)
+  // ---------------------------------------------------------------------------
+  // Admin-only mutations (enforced in UI + strictly enforced by PostgreSQL RLS)
+  // ---------------------------------------------------------------------------
+
   const addProduct = useCallback(
-    (product: Omit<Product, 'id' | 'createdAt'>) => {
+    async (product: Omit<Product, 'id' | 'createdAt'>): Promise<Product | null> => {
       if (!requireAdmin()) return null;
       const newProduct: Product = {
         ...product,
-        id: generateId('prod'),
+        id: newUuid(),
         createdAt: new Date().toISOString(),
       };
-      setState((prev) => ({ ...prev, products: [newProduct, ...prev.products] }));
-      return newProduct;
+      if (!supabase) {
+        updateState((prev) => ({ ...prev, products: [newProduct, ...prev.products] }));
+        return newProduct;
+      }
+      const { data, error } = await supabase
+        .from('products')
+        .insert(productToRow(newProduct))
+        .select()
+        .single();
+      if (error || !data) {
+        console.warn('Could not create product', error?.message);
+        return null;
+      }
+      const saved = mapProductRow(data as Record<string, unknown>);
+      updateState((prev) => ({ ...prev, products: [saved, ...prev.products] }));
+      return saved;
     },
-    [requireAdmin]
+    [requireAdmin, updateState]
   );
 
   const updateProduct = useCallback(
-    (id: string, patch: Partial<Product>) => {
-      if (!requireAdmin()) return;
-      setState((prev) => ({
+    async (id: string, patch: Partial<Product>): Promise<boolean> => {
+      if (!requireAdmin()) return false;
+      updateState((prev) => ({
         ...prev,
         products: prev.products.map((p) => (p.id === id ? { ...p, ...patch } : p)),
       }));
+      if (!supabase) return true;
+      const { error } = await supabase
+        .from('products')
+        .update(productPatchToRow(patch))
+        .eq('id', id);
+      if (error) {
+        console.warn('Could not update product', error.message);
+        void reloadData();
+        return false;
+      }
+      return true;
     },
-    [requireAdmin]
+    [reloadData, requireAdmin, updateState]
   );
 
   const deleteProduct = useCallback(
-    (id: string) => {
-      if (!requireAdmin()) return;
-      setState((prev) => ({
+    async (id: string): Promise<boolean> => {
+      if (!requireAdmin()) return false;
+      const prevState = stateRef.current;
+      updateState((prev) => ({
         ...prev,
         products: prev.products.filter((p) => p.id !== id),
       }));
+      if (!supabase) return true;
+      const { error } = await supabase.from('products').delete().eq('id', id);
+      if (error) {
+        console.warn('Could not delete product', error.message);
+        updateState((prev) => ({ ...prev, products: prevState.products }));
+        return false;
+      }
+      return true;
     },
-    [requireAdmin]
+    [requireAdmin, updateState]
   );
 
-  const addReview = useCallback((review: Omit<Review, 'id' | 'helpfulCount' | 'createdAt'>) => {
-    const limit = checkRateLimit('review_create', 5, 300_000);
-    if (!limit.allowed) {
-      return { ok: false, error: `Please wait ${limit.waitSeconds}s before posting another review.` };
-    }
-    const newReview: Review = {
-      ...review,
-      id: generateId('rev'),
-      helpfulCount: 0,
-      createdAt: new Date().toISOString(),
-    };
-    setState((prev) => ({ ...prev, reviews: [newReview, ...prev.reviews] }));
-    return { ok: true };
-  }, []);
+  const addReview = useCallback(
+    async (review: Omit<Review, 'id' | 'helpfulCount' | 'createdAt'>): Promise<{ ok: boolean; error?: string }> => {
+      const limit = checkRateLimit('review_create', 5, 300_000);
+      if (!limit.allowed) {
+        return { ok: false, error: `Please wait ${limit.waitSeconds}s before posting another review.` };
+      }
 
-  const markReviewHelpful = useCallback((reviewId: string) => {
-    const limit = checkRateLimit('review_helpful', 20, 60_000);
-    if (!limit.allowed) return;
-    setState((prev) => ({
-      ...prev,
-      reviews: prev.reviews.map((r) =>
-        r.id === reviewId ? { ...r, helpfulCount: r.helpfulCount + 1 } : r
-      ),
-    }));
-  }, []);
+      if (supabase) {
+        if (!currentUser) {
+          return { ok: false, error: 'Please sign in to post a review.' };
+        }
+        const { data, error } = await supabase
+          .from('reviews')
+          .insert({
+            product_id: review.productId,
+            user_id: currentUser.id,
+            author_name: review.authorName.slice(0, 80),
+            rating: review.rating,
+            title: review.title.slice(0, 120),
+            body: review.body.slice(0, 2000),
+            verified_purchase: Boolean(review.verifiedPurchase),
+          })
+          .select()
+          .single();
+        if (error || !data) {
+          return { ok: false, error: toPoliteError(error, 'Could not post your review right now. Please try again.') };
+        }
+        const saved = mapReviewRow(data as Record<string, unknown>);
+        updateState((prev) => ({ ...prev, reviews: [saved, ...prev.reviews] }));
+        return { ok: true };
+      }
+
+      const newReview: Review = {
+        ...review,
+        id: generateId('rev'),
+        helpfulCount: 0,
+        createdAt: new Date().toISOString(),
+      };
+      updateState((prev) => ({ ...prev, reviews: [newReview, ...prev.reviews] }));
+      return { ok: true };
+    },
+    [currentUser, updateState]
+  );
+
+  const markReviewHelpful = useCallback(
+    async (reviewId: string): Promise<void> => {
+      const limit = checkRateLimit('review_helpful', 20, 60_000);
+      if (!limit.allowed) return;
+      if (supabase) {
+        const { data, error } = await supabase.rpc('vote_review_helpful', { p_review_id: reviewId });
+        if (error) return;
+        updateState((prev) => ({
+          ...prev,
+          reviews: prev.reviews.map((r) =>
+            r.id === reviewId
+              ? { ...r, helpfulCount: typeof data === 'number' ? data : r.helpfulCount + 1 }
+              : r
+          ),
+        }));
+        return;
+      }
+      updateState((prev) => ({
+        ...prev,
+        reviews: prev.reviews.map((r) =>
+          r.id === reviewId ? { ...r, helpfulCount: r.helpfulCount + 1 } : r
+        ),
+      }));
+    },
+    [updateState]
+  );
 
   const addComment = useCallback(
-    (comment: Omit<ProductComment, 'id' | 'createdAt'>) => {
+    async (comment: Omit<ProductComment, 'id' | 'createdAt'>): Promise<{ ok: boolean; error?: string }> => {
       const limit = checkRateLimit('comment_create', 8, 300_000);
       if (!limit.allowed) {
         return { ok: false, error: `Please wait ${limit.waitSeconds}s before posting another comment.` };
       }
+
+      if (supabase) {
+        if (!currentUser) {
+          return { ok: false, error: 'Please sign in to join the conversation.' };
+        }
+        const { data, error } = await supabase
+          .from('product_comments')
+          .insert({
+            product_id: comment.productId,
+            user_id: currentUser.id,
+            parent_id: comment.parentId ?? null,
+            author_name: comment.authorName.slice(0, 80),
+            is_admin: isAdmin ? Boolean(comment.isAdmin) : false,
+            body: comment.body.slice(0, 1500),
+          })
+          .select()
+          .single();
+        if (error || !data) {
+          return { ok: false, error: toPoliteError(error, 'Could not post your comment right now. Please try again.') };
+        }
+        const saved = mapCommentRow(data as Record<string, unknown>);
+        updateState((prev) => ({ ...prev, comments: [...prev.comments, saved] }));
+        return { ok: true };
+      }
+
       const newComment: ProductComment = {
         ...comment,
         isAdmin: isAdmin ? Boolean(comment.isAdmin) : false,
         id: generateId('cmt'),
         createdAt: new Date().toISOString(),
       };
-      setState((prev) => ({ ...prev, comments: [...prev.comments, newComment] }));
+      updateState((prev) => ({ ...prev, comments: [...prev.comments, newComment] }));
       return { ok: true };
     },
-    [isAdmin]
+    [currentUser, isAdmin, updateState]
   );
 
   const placeOrder = useCallback(
-    (params: {
+    async (params: {
       customer: OrderCustomer;
       paymentMethod: PaymentGatewayId;
       paymentReference?: string;
       deliveryPartnerId: string;
       items?: BagItem[];
-    }) => {
+    }): Promise<{ ok: boolean; order?: Order; error?: string }> => {
       const limit = checkRateLimit('checkout_order', 5, 300_000);
       if (!limit.allowed) {
         return { ok: false, error: `Too many order attempts. Please wait ${limit.waitSeconds}s and try again.` };
       }
 
-      const orderItems = params.items ?? state.bag;
+      const prevState = stateRef.current;
+      const orderItems = params.items ?? prevState.bag;
       if (orderItems.length === 0) {
         return { ok: false, error: 'Your bag is empty.' };
       }
-      const gateway = state.paymentGateways.find((g) => g.id === params.paymentMethod && g.published);
+      const gateway = prevState.paymentGateways.find(
+        (g) => g.id === params.paymentMethod && g.published
+      );
       if (!gateway) {
         return { ok: false, error: 'The selected payment method is currently unavailable.' };
       }
-      const partner = state.deliveryPartners.find((d) => d.id === params.deliveryPartnerId && d.active);
+      const partner = prevState.deliveryPartners.find(
+        (d) => d.id === params.deliveryPartnerId && d.active
+      );
       if (!partner) {
         return { ok: false, error: 'The selected delivery partner is currently unavailable.' };
+      }
+      if (gateway.requiresTrxId && !params.paymentReference?.trim()) {
+        return { ok: false, error: `Please enter your ${gateway.name} Transaction ID (TrxID).` };
       }
 
       // Recompute authoritative unit price & cost from catalog (never trust tampered item payloads)
       const verifiedItems: BagItem[] = [];
       for (const item of orderItems) {
-        const prod = state.products.find((p) => p.id === item.productId && p.published);
+        const prod = prevState.products.find((p) => p.id === item.productId && p.published);
         if (!prod || prod.stock < item.qty) {
           return { ok: false, error: 'One or more items in your bag are out of stock.' };
         }
         const matchedSize = prod.sizes.find((s) => s.label === item.sizeLabel);
         verifiedItems.push({
           ...item,
+          slug: prod.slug,
+          name: prod.name,
+          image: prod.image,
           qty: Math.max(1, Math.min(100, Math.floor(item.qty))),
           price: matchedSize ? matchedSize.price : prod.price,
           cost: matchedSize ? matchedSize.cost : prod.cost,
         });
       }
 
+      const now = new Date().toISOString();
+
+      if (supabase) {
+        const client = supabase;
+        const { data, error } = await client.rpc('create_order_atomic', {
+          p_customer: params.customer,
+          p_payment_method: gateway.id,
+          p_payment_reference: params.paymentReference?.trim() ?? '',
+          p_delivery_partner_id: partner.id,
+          p_items: verifiedItems.map((item) => ({
+            productId: item.productId,
+            qty: item.qty,
+            sizeLabel: item.sizeLabel,
+            finishId: item.finishId,
+            finishName: item.finishName,
+          })),
+        });
+
+        if (error || !data) {
+          return {
+            ok: false,
+            error: toPoliteError(error, 'Could not place your order right now. Please try again.'),
+          };
+        }
+
+        const result = data as Record<string, unknown>;
+        const order: Order = {
+          id: toText(result.id),
+          orderNumber: toText(result.orderNumber),
+          trackingCode: toText(result.trackingCode),
+          userId: currentUser?.id ?? null,
+          customer: params.customer,
+          items: verifiedItems,
+          subtotal: toNumber(result.subtotal),
+          deliveryFee: toNumber(result.deliveryFee),
+          paymentFee: toNumber(result.paymentFee),
+          total: toNumber(result.total),
+          totalCost: verifiedItems.reduce((sum, i) => sum + i.cost * i.qty, 0),
+          paymentMethod: gateway.id,
+          paymentMethodName: gateway.name,
+          paymentReference: params.paymentReference?.trim() || undefined,
+          deliveryPartnerId: partner.id,
+          deliveryPartnerName: partner.name,
+          status: (toText(result.status) || 'new') as OrderStatus,
+          timeline: [
+            { status: 'new', note: `Order placed via ${gateway.name}.`, timestamp: now },
+          ],
+          createdAt: now,
+          updatedAt: now,
+        };
+
+        updateState((prev) => ({
+          ...prev,
+          orders: [order, ...prev.orders],
+          bag: params.items ? prev.bag : [],
+          products: prev.products.map((p) => {
+            const orderedQty = verifiedItems
+              .filter((item) => item.productId === p.id)
+              .reduce((sum, item) => sum + item.qty, 0);
+            return orderedQty > 0 ? { ...p, stock: Math.max(0, p.stock - orderedQty) } : p;
+          }),
+        }));
+
+        trackEvent('Purchase', `${order.orderNumber} · $${order.total} · ${gateway.name}`);
+        void reloadData();
+        return { ok: true, order };
+      }
+
       const subtotal = verifiedItems.reduce((sum, i) => sum + i.price * i.qty, 0);
       const totalCost = verifiedItems.reduce((sum, i) => sum + i.cost * i.qty, 0);
       const total = subtotal + partner.fee + gateway.extraFee;
-      const now = new Date().toISOString();
-      const orderNumber = `MF-${1044 + state.orders.length}`;
+      const orderNumber = `MF-${1044 + prevState.orders.length}`;
       const trackingCode = `TRK-${Math.floor(100000 + Math.random() * 900000)}`;
 
       const order: Order = {
@@ -945,7 +1230,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         updatedAt: now,
       };
 
-      setState((prev) => ({
+      updateState((prev) => ({
         ...prev,
         orders: [order, ...prev.orders],
         bag: params.items ? prev.bag : [],
@@ -960,153 +1245,273 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       trackEvent('Purchase', `${orderNumber} · $${total} · ${gateway.name}`);
       return { ok: true, order };
     },
-    [state.bag, state.paymentGateways, state.deliveryPartners, state.orders.length, state.products, currentUser?.id, trackEvent]
+    [currentUser?.id, reloadData, trackEvent, updateState]
   );
 
   const updateOrder = useCallback(
-    (
+    async (
       id: string,
       patch: { status?: OrderStatus; trackingCode?: string; deliveryPartnerId?: string; note?: string }
-    ) => {
+    ): Promise<void> => {
       if (!requireAdmin()) return;
-      setState((prev) => ({
+      const prevState = stateRef.current;
+      const existing = prevState.orders.find((o) => o.id === id);
+      if (!existing) return;
+      const now = new Date().toISOString();
+      const partner = patch.deliveryPartnerId
+        ? prevState.deliveryPartners.find((d) => d.id === patch.deliveryPartnerId)
+        : undefined;
+      const statusChanged = Boolean(patch.status && patch.status !== existing.status);
+      const note =
+        patch.note?.trim() || (patch.status ? `Status updated to ${patch.status}.` : '');
+      const timeline = statusChanged
+        ? [...existing.timeline, { status: patch.status!, note, timestamp: now }]
+        : existing.timeline;
+      const updated: Order = {
+        ...existing,
+        status: patch.status ?? existing.status,
+        trackingCode: patch.trackingCode ?? existing.trackingCode,
+        deliveryPartnerId: partner ? partner.id : existing.deliveryPartnerId,
+        deliveryPartnerName: partner ? partner.name : existing.deliveryPartnerName,
+        timeline,
+        updatedAt: now,
+      };
+      updateState((prev) => ({
         ...prev,
-        orders: prev.orders.map((ord) => {
-          if (ord.id !== id) return ord;
-          const now = new Date().toISOString();
-          const partner = patch.deliveryPartnerId
-            ? prev.deliveryPartners.find((d) => d.id === patch.deliveryPartnerId)
-            : undefined;
-          const nextStatus = patch.status ?? ord.status;
-          const timeline =
-            patch.status && patch.status !== ord.status
-              ? [
-                  ...ord.timeline,
-                  {
-                    status: patch.status,
-                    note: patch.note?.trim() || `Status updated to ${patch.status}.`,
-                    timestamp: now,
-                  },
-                ]
-              : ord.timeline;
-          return {
-            ...ord,
-            status: nextStatus,
-            trackingCode: patch.trackingCode ?? ord.trackingCode,
-            deliveryPartnerId: partner ? partner.id : ord.deliveryPartnerId,
-            deliveryPartnerName: partner ? partner.name : ord.deliveryPartnerName,
-            timeline,
-            updatedAt: now,
-          };
-        }),
+        orders: prev.orders.map((o) => (o.id === id ? updated : o)),
       }));
+
+      if (!supabase) return;
+      const dbPatch: Record<string, unknown> = {};
+      if (patch.status) dbPatch.status = patch.status;
+      if (patch.trackingCode !== undefined) dbPatch.tracking_code = patch.trackingCode;
+      if (partner) {
+        dbPatch.delivery_partner_id = partner.id;
+        dbPatch.delivery_partner_name = partner.name;
+      }
+      let failure: string | null = null;
+      if (Object.keys(dbPatch).length > 0) {
+        const { error } = await supabase.from('orders').update(dbPatch).eq('id', id);
+        if (error) failure = error.message;
+      }
+      if (!failure && statusChanged) {
+        const { error } = await supabase.from('order_timeline').insert({
+          order_id: id,
+          status: patch.status,
+          note,
+          created_at: now,
+        });
+        if (error) failure = error.message;
+      }
+      if (failure) {
+        console.warn('Could not update order', failure);
+        void reloadData();
+      }
     },
-    [requireAdmin]
+    [reloadData, requireAdmin, updateState]
   );
 
+  const trackOrderPublic = useCallback(async (query: string): Promise<PublicOrderTracking | null> => {
+    const q = query.trim();
+    if (!q) return null;
+    if (supabase) {
+      const { data, error } = await supabase.rpc('track_order_public', { p_query: q });
+      if (error || !data) return null;
+      const result = data as Record<string, unknown>;
+      return {
+        orderNumber: toText(result.orderNumber),
+        trackingCode: toText(result.trackingCode),
+        deliveryPartnerName: toText(result.deliveryPartnerName),
+        paymentMethodName: toText(result.paymentMethodName),
+        status: (toText(result.status) || 'new') as OrderStatus,
+        timeline: Array.isArray(result.timeline)
+          ? (result.timeline as OrderTimelineEvent[])
+          : [],
+      };
+    }
+    const match = stateRef.current.orders.find(
+      (o) =>
+        o.orderNumber.toLowerCase() === q.toLowerCase() ||
+        o.trackingCode.toLowerCase() === q.toLowerCase()
+    );
+    if (!match) return null;
+    return {
+      orderNumber: match.orderNumber,
+      trackingCode: match.trackingCode,
+      deliveryPartnerName: match.deliveryPartnerName,
+      paymentMethodName: match.paymentMethodName,
+      status: match.status,
+      timeline: match.timeline,
+    };
+  }, []);
+
   const updatePaymentGateway = useCallback(
-    (id: PaymentGatewayId, patch: Partial<PaymentGatewayConfig>) => {
+    async (id: PaymentGatewayId, patch: Partial<PaymentGatewayConfig>): Promise<void> => {
       if (!requireAdmin()) return;
-      setState((prev) => ({
+      updateState((prev) => ({
         ...prev,
         paymentGateways: prev.paymentGateways.map((g) => (g.id === id ? { ...g, ...patch } : g)),
       }));
+      if (!supabase) return;
+      const row = gatewayPatchToRow(patch);
+      if (Object.keys(row).length === 0) return;
+      const { error } = await supabase.from('payment_gateways').update(row).eq('id', id);
+      if (error) {
+        console.warn('Could not update payment gateway', error.message);
+        void reloadData();
+      }
     },
-    [requireAdmin]
+    [reloadData, requireAdmin, updateState]
   );
 
   const addDeliveryPartner = useCallback(
-    (partner: Omit<DeliveryPartner, 'id'>) => {
+    async (partner: Omit<DeliveryPartner, 'id'>): Promise<void> => {
       if (!requireAdmin()) return;
-      setState((prev) => ({
+      const newPartner: DeliveryPartner = { ...partner, id: newUuid() };
+      updateState((prev) => ({
         ...prev,
-        deliveryPartners: [...prev.deliveryPartners, { ...partner, id: generateId('dp') }],
+        deliveryPartners: [...prev.deliveryPartners, newPartner],
       }));
+      if (!supabase) return;
+      const { error } = await supabase.from('delivery_partners').insert(deliveryToRow(newPartner));
+      if (error) {
+        console.warn('Could not add delivery partner', error.message);
+        updateState((prev) => ({
+          ...prev,
+          deliveryPartners: prev.deliveryPartners.filter((d) => d.id !== newPartner.id),
+        }));
+      }
     },
-    [requireAdmin]
+    [requireAdmin, updateState]
   );
 
   const updateDeliveryPartner = useCallback(
-    (id: string, patch: Partial<DeliveryPartner>) => {
+    async (id: string, patch: Partial<DeliveryPartner>): Promise<void> => {
       if (!requireAdmin()) return;
-      setState((prev) => ({
+      updateState((prev) => ({
         ...prev,
         deliveryPartners: prev.deliveryPartners.map((d) => (d.id === id ? { ...d, ...patch } : d)),
       }));
+      if (!supabase) return;
+      const row = deliveryPatchToRow(patch);
+      if (Object.keys(row).length === 0) return;
+      const { error } = await supabase.from('delivery_partners').update(row).eq('id', id);
+      if (error) {
+        console.warn('Could not update delivery partner', error.message);
+        void reloadData();
+      }
     },
-    [requireAdmin]
+    [reloadData, requireAdmin, updateState]
   );
 
   const deleteDeliveryPartner = useCallback(
-    (id: string) => {
+    async (id: string): Promise<void> => {
       if (!requireAdmin()) return;
-      setState((prev) => ({
+      const prevState = stateRef.current;
+      updateState((prev) => ({
         ...prev,
         deliveryPartners: prev.deliveryPartners.filter((d) => d.id !== id),
       }));
+      if (!supabase) return;
+      const { error } = await supabase.from('delivery_partners').delete().eq('id', id);
+      if (error) {
+        console.warn('Could not delete delivery partner', error.message);
+        updateState((prev) => ({ ...prev, deliveryPartners: prevState.deliveryPartners }));
+      }
     },
-    [requireAdmin]
+    [requireAdmin, updateState]
+  );
+
+  // ---------------------------------------------------------------------------
+  // CMS & tracking settings persisted as JSONB rows in site_settings
+  // ---------------------------------------------------------------------------
+
+  const persistSetting = useCallback(
+    (
+      key: 'landing_cms' | 'header_cms' | 'footer_cms' | 'tracking_config',
+      value: unknown
+    ) => {
+      const client = supabase;
+      if (!client) return;
+      settingQueues.current[key] = (settingQueues.current[key] ?? Promise.resolve()).then(
+        async () => {
+          const { error } = await client
+            .from('site_settings')
+            .upsert({ key, value }, { onConflict: 'key' });
+          if (error) console.warn(`Could not save ${key}`, error.message);
+        }
+      );
+    },
+    []
   );
 
   const updateLandingCms = useCallback(
     (patch: Partial<LandingCMS>) => {
       if (!requireAdmin()) return;
-      setState((prev) => ({ ...prev, landingCms: { ...prev.landingCms, ...patch } }));
+      const next = { ...stateRef.current.landingCms, ...patch };
+      updateState((prev) => ({ ...prev, landingCms: next }));
+      persistSetting('landing_cms', next);
     },
-    [requireAdmin]
+    [persistSetting, requireAdmin, updateState]
   );
 
   const resetLandingCms = useCallback(() => {
     if (!requireAdmin()) return;
-    setState((prev) => ({ ...prev, landingCms: INITIAL_LANDING_CMS }));
-  }, [requireAdmin]);
+    const next = INITIAL_LANDING_CMS;
+    updateState((prev) => ({ ...prev, landingCms: next }));
+    persistSetting('landing_cms', next);
+  }, [persistSetting, requireAdmin, updateState]);
 
   const updateHeaderCms = useCallback(
     (patch: Partial<HeaderCMS>) => {
       if (!requireAdmin()) return;
-      setState((prev) => {
-        const nextHeader = { ...prev.headerCms, ...patch };
-        return {
-          ...prev,
-          headerCms: {
-            ...nextHeader,
-            menuItems: (nextHeader.menuItems ?? []).filter((m) => m.target !== 'admin'),
-          },
-        };
-      });
+      const merged = { ...stateRef.current.headerCms, ...patch };
+      const nextHeader: HeaderCMS = {
+        ...merged,
+        menuItems: (merged.menuItems ?? []).filter((m) => m.target !== 'admin'),
+      };
+      updateState((prev) => ({ ...prev, headerCms: nextHeader }));
+      persistSetting('header_cms', nextHeader);
     },
-    [requireAdmin]
+    [persistSetting, requireAdmin, updateState]
   );
 
   const updateFooterCms = useCallback(
     (patch: Partial<FooterCMS>) => {
       if (!requireAdmin()) return;
-      setState((prev) => {
-        const nextFooter = { ...prev.footerCms, ...patch };
-        return {
-          ...prev,
-          footerCms: {
-            ...nextFooter,
-            links: (nextFooter.links ?? []).filter((l) => l.target !== 'admin'),
-          },
-        };
-      });
+      const merged = { ...stateRef.current.footerCms, ...patch };
+      const nextFooter: FooterCMS = {
+        ...merged,
+        links: (merged.links ?? []).filter((l) => l.target !== 'admin'),
+      };
+      updateState((prev) => ({ ...prev, footerCms: nextFooter }));
+      persistSetting('footer_cms', nextFooter);
     },
-    [requireAdmin]
+    [persistSetting, requireAdmin, updateState]
   );
 
   const updateTracking = useCallback(
     (patch: Partial<TrackingConfig>) => {
       if (!requireAdmin()) return;
-      setState((prev) => ({ ...prev, tracking: { ...prev.tracking, ...patch } }));
+      const next = { ...stateRef.current.tracking, ...patch };
+      updateState((prev) => ({ ...prev, tracking: next }));
+      persistSetting('tracking_config', next);
     },
-    [requireAdmin]
+    [persistSetting, requireAdmin, updateState]
   );
 
   const clearTrackingLogs = useCallback(() => {
     if (!requireAdmin()) return;
-    setState((prev) => ({ ...prev, trackingLogs: [] }));
-  }, [requireAdmin]);
+    updateState((prev) => ({ ...prev, trackingLogs: [] }));
+    if (!supabase) return;
+    void supabase
+      .from('tracking_logs')
+      .delete()
+      .neq('id', '00000000-0000-0000-0000-000000000000')
+      .then(({ error }) => {
+        if (error) console.warn('Could not clear tracking logs', error.message);
+      });
+  }, [requireAdmin, updateState]);
 
   const value: StoreContextValue = {
     state,
@@ -1144,6 +1549,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     addComment,
     placeOrder,
     updateOrder,
+    trackOrderPublic,
     updatePaymentGateway,
     addDeliveryPartner,
     updateDeliveryPartner,

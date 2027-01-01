@@ -8,12 +8,13 @@ Interactive 3D product landing page and storefront (Vite + React + TypeScript) w
 - Storefront: shop, product pages, bag drawer, checkout and public order tracking
 - Accounts: email/password auth via Supabase (falls back to a local demo store when Supabase is not configured)
 - Admin dashboard: products, orders, payment gateways, delivery partners, CMS and tracking logs
+- Fully database-driven: products, orders, CMS (hero/logo/gallery images), gateways, delivery partners, reviews, comments, tracking logs and uploaded media are stored in Supabase
 - Hardened database: Row Level Security on every table, server-side pricing/stock RPCs and DB rate limiting
 
 ## Stack
 
 - Vite 8, React 19, TypeScript
-- Supabase (Postgres + Auth + RLS)
+- Supabase (Postgres + Auth + Storage + RLS)
 - GSAP, Lenis, lucide-react
 
 ## Run locally
@@ -35,11 +36,20 @@ If these are omitted the app runs in a localStorage-backed demo mode.
 
 ## Database setup
 
-Apply `supabase/schema.sql` first, then `supabase/seed.sql`, in the Supabase SQL Editor (or via the Supabase Management API). The schema creates:
+Apply in order in the Supabase SQL Editor (or via the Supabase Management API):
+
+1. `supabase/schema.sql` — tables, RLS policies, triggers, RPCs and storage bucket
+2. `supabase/migrations/20270101_db_driven_site.sql` — Storage bucket policies, tracking-log inserts and editorial content support (for projects created from an earlier schema)
+3. `supabase/seed.sql` — full catalog (5 products), reviews, comments, demo orders, payment gateways, delivery partners and complete CMS/tracking settings pointing at Supabase Storage media URLs
+
+The schema creates:
 
 - Tables: `profiles`, `rate_limits`, `products`, `wishlists`, `reviews`, `product_comments`, `payment_gateways`, `delivery_partners`, `orders`, `order_items`, `order_timeline`, `site_settings`, `tracking_logs`
+- Storage bucket `site-media` (public read, admin-only upload/update/delete via `public.is_admin()`) for hero, logo, product and showcase images
 - RPCs: `create_order_atomic`, `track_order_public`, `vote_review_helpful`, `enforce_rate_limit`
 - Public view: `catalog_public` (hides internal `cost`)
+
+When `VITE_SUPABASE_*` are configured, Supabase is the single source of truth and the app clears legacy localStorage store keys; localStorage is only used in the offline demo fallback mode.
 
 ## Create the admin account
 
@@ -69,7 +79,7 @@ src/pages/        Landing, Shop, Product, Checkout, Auth, UserDashboard, AdminDa
 src/context/      StoreContext (state, Supabase sync, checkout, auth)
 src/components/   Header, Footer, BagDrawer, ProductCard, admin tabs
 src/webgl/        Hero and specs WebGL canvases
-src/lib/          Supabase client, crypto, rate limiting, error helpers
-supabase/         schema.sql, seed.sql
+src/lib/          Supabase client, DB mappers/loaders (db.ts), crypto, rate limiting, error helpers
+supabase/         schema.sql, seed.sql, migrations/
 scripts/          setup-admin.mjs
 ```

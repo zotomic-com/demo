@@ -1,7 +1,3 @@
-import campTumblerImg from '../assets/images/product_camp_tumbler_1798812185501.jpg';
-import foodJarImg from '../assets/images/product_food_jar_1798812184683.jpg';
-import carafeImg from '../assets/images/product_carafe_pitcher_1798812185866.jpg';
-import slingImg from '../assets/images/product_flask_sling_1798812186316.jpg';
 import type {
   DeliveryPartner,
   FooterCMS,
@@ -15,26 +11,25 @@ import type {
   TrackingConfig,
 } from '../types/store';
 
-export const FLASK_CUTOUT =
-  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-cutout.webp';
-export const FLASK_ORDER_CUTOUT =
-  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-order-cutout.webp';
-export const SHOWCASE_STUDIO =
-  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-showcase-studio.webp';
-export const SHOWCASE_RIVER =
-  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-showcase-river.webp';
-export const SHOWCASE_TRAIL =
-  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-showcase-trail.webp';
-export const SHOWCASE_LAKE =
-  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-showcase-lake.webp';
-export const THERMAL_HOT =
-  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-thermal-hot.webp';
-export const THERMAL_COLD =
-  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-thermal-cold.webp';
-export const BENTO_LID =
-  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-bento-lid.webp';
-export const BENTO_SUNNY =
-  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-bento-sunny.webp';
+// Canonical media lives in the public Supabase Storage bucket `site-media`.
+// These constants are only fallback defaults; live content is loaded from the DB.
+export const MEDIA_BASE_URL =
+  'https://ltrzrxvltfdcmqrsrzql.supabase.co/storage/v1/object/public/site-media';
+
+export const FLASK_CUTOUT = `${MEDIA_BASE_URL}/flask-cutout.webp`;
+export const FLASK_ORDER_CUTOUT = `${MEDIA_BASE_URL}/flask-order-cutout.webp`;
+export const SHOWCASE_STUDIO = `${MEDIA_BASE_URL}/flask-showcase-studio.webp`;
+export const SHOWCASE_RIVER = `${MEDIA_BASE_URL}/flask-showcase-river.webp`;
+export const SHOWCASE_TRAIL = `${MEDIA_BASE_URL}/flask-showcase-trail.webp`;
+export const SHOWCASE_LAKE = `${MEDIA_BASE_URL}/flask-showcase-lake.webp`;
+export const THERMAL_HOT = `${MEDIA_BASE_URL}/flask-thermal-hot.webp`;
+export const THERMAL_COLD = `${MEDIA_BASE_URL}/flask-thermal-cold.webp`;
+export const BENTO_LID = `${MEDIA_BASE_URL}/flask-bento-lid.webp`;
+export const BENTO_SUNNY = `${MEDIA_BASE_URL}/flask-bento-sunny.webp`;
+export const CAMP_TUMBLER_IMG = `${MEDIA_BASE_URL}/product_camp_tumbler.jpg`;
+export const FOOD_JAR_IMG = `${MEDIA_BASE_URL}/product_food_jar.jpg`;
+export const CARAFE_IMG = `${MEDIA_BASE_URL}/product_carafe_pitcher.jpg`;
+export const SLING_IMG = `${MEDIA_BASE_URL}/product_flask_sling.jpg`;
 
 export const INITIAL_PRODUCTS: Product[] = [
   {
@@ -83,8 +78,8 @@ export const INITIAL_PRODUCTS: Product[] = [
     shortDescription: 'Vacuum-insulated camp mug with press-fit sip lid and balanced flat handle.',
     description:
       'Designed for crisp alpine mornings and studio desks alike. The Basalt Camp Tumbler pairs a heavy-gauge steel rim with a shatterproof press-fit sip lid to trap steam without imparting metallic flavor.',
-    image: campTumblerImg,
-    gallery: [campTumblerImg, SHOWCASE_LAKE],
+    image: CAMP_TUMBLER_IMG,
+    gallery: [CAMP_TUMBLER_IMG, SHOWCASE_LAKE],
     finishes: [
       { id: 'basalt', name: 'Basalt Black', hex: '#222624' },
       { id: 'sage', name: 'Alpine Sage', hex: '#48634B' },
@@ -115,8 +110,8 @@ export const INITIAL_PRODUCTS: Product[] = [
     shortDescription: 'Wide-mouth insulated canister for hot trail meals or chilled recovery bowls.',
     description:
       'A wide 85 mm opening makes filling, eating, and cleaning effortless outdoors. The pressure-release steel screw cap opens smoothly even after steep elevation changes.',
-    image: foodJarImg,
-    gallery: [foodJarImg, SHOWCASE_TRAIL],
+    image: FOOD_JAR_IMG,
+    gallery: [FOOD_JAR_IMG, SHOWCASE_TRAIL],
     finishes: [
       { id: 'sage', name: 'Alpine Sage', hex: '#48634B' },
       { id: 'basalt', name: 'Basalt Black', hex: '#222624' },
@@ -147,8 +142,8 @@ export const INITIAL_PRODUCTS: Product[] = [
     shortDescription: 'Brushed 1L thermal coffee carafe with precision thumb-lever pour spout.',
     description:
       'Pour a clean, drip-free stream around camp or at the breakfast table. Double-wall vacuum copper-lined insulation keeps batch-brewed coffee piping hot for hours without scorched flavor.',
-    image: carafeImg,
-    gallery: [carafeImg, SHOWCASE_RIVER],
+    image: CARAFE_IMG,
+    gallery: [CARAFE_IMG, SHOWCASE_RIVER],
     finishes: [
       { id: 'glacier', name: 'Glacier Silver', hex: '#B4BDB8' },
       { id: 'basalt', name: 'Basalt Black', hex: '#222624' },
@@ -179,8 +174,8 @@ export const INITIAL_PRODUCTS: Product[] = [
     shortDescription: 'Woven paracord carry sling, brushed steel carabiner, and spare chug lid.',
     description:
       'Upgrade any wide-mouth Material Flask for hands-free ridge scrambling. Includes a mil-spec woven sage paracord strap, machined stainless gate carabiner, and backup dual-threaded chug cap.',
-    image: slingImg,
-    gallery: [slingImg, BENTO_LID],
+    image: SLING_IMG,
+    gallery: [SLING_IMG, BENTO_LID],
     finishes: [
       { id: 'sage', name: 'Alpine Sage', hex: '#48634B' },
       { id: 'basalt', name: 'Basalt Black', hex: '#222624' },
@@ -437,7 +432,7 @@ export const INITIAL_ORDERS: Order[] = [
         productId: 'prod-glacier-carafe',
         slug: 'glacier-pour-carafe',
         name: 'Glacier Pour Carafe',
-        image: carafeImg,
+        image: CARAFE_IMG,
         finishId: 'glacier',
         finishName: 'Glacier Silver',
         sizeLabel: '1.0 L',
@@ -449,7 +444,7 @@ export const INITIAL_ORDERS: Order[] = [
         productId: 'prod-camp-tumbler',
         slug: 'basalt-camp-tumbler',
         name: 'Basalt Camp Tumbler',
-        image: campTumblerImg,
+        image: CAMP_TUMBLER_IMG,
         finishId: 'basalt',
         finishName: 'Basalt Black',
         sizeLabel: '350 ml',
@@ -495,7 +490,7 @@ export const INITIAL_ORDERS: Order[] = [
         productId: 'prod-thermal-food-jar',
         slug: 'thermal-food-jar',
         name: 'Thermal Food Jar',
-        image: foodJarImg,
+        image: FOOD_JAR_IMG,
         finishId: 'sage',
         finishName: 'Alpine Sage',
         sizeLabel: '600 ml',

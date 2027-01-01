@@ -44,6 +44,8 @@ export function ProductPage() {
   const [revTitle, setRevTitle] = useState('');
   const [revBody, setRevBody] = useState('');
   const [revSaved, setRevSaved] = useState(false);
+  const [revError, setRevError] = useState('');
+  const [cmtError, setCmtError] = useState('');
 
   // Comment form
   const [cmtName, setCmtName] = useState(currentUser?.name ?? '');
@@ -128,10 +130,11 @@ export function ProductPage() {
     if (goCheckout) navigate('checkout');
   };
 
-  const handleSubmitReview = (e: FormEvent) => {
+  const handleSubmitReview = async (e: FormEvent) => {
     e.preventDefault();
+    setRevError('');
     if (!revTitle.trim() || !revBody.trim()) return;
-    const res = addReview({
+    const res = await addReview({
       productId: product.id,
       userId: currentUser?.id,
       authorName: revName.trim() || 'Guest Hiker',
@@ -140,7 +143,10 @@ export function ProductPage() {
       body: revBody.trim(),
       verifiedPurchase: Boolean(currentUser),
     });
-    if (!res.ok) return;
+    if (!res.ok) {
+      setRevError(res.error ?? 'Could not publish your review right now.');
+      return;
+    }
     setRevTitle('');
     setRevBody('');
     setRevRating(5);
@@ -148,17 +154,21 @@ export function ProductPage() {
     window.setTimeout(() => setRevSaved(false), 3000);
   };
 
-  const handleSubmitComment = (e: FormEvent) => {
+  const handleSubmitComment = async (e: FormEvent) => {
     e.preventDefault();
+    setCmtError('');
     if (!cmtBody.trim()) return;
-    const res = addComment({
+    const res = await addComment({
       productId: product.id,
       authorName: cmtName.trim() || (currentUser?.role === 'admin' ? 'Material Support' : 'Guest'),
       isAdmin: currentUser?.role === 'admin',
       body: cmtBody.trim(),
       parentId: replyTargetId,
     });
-    if (!res.ok) return;
+    if (!res.ok) {
+      setCmtError(res.error ?? 'Could not post your comment right now.');
+      return;
+    }
     setCmtBody('');
     setReplyTargetId(null);
   };
@@ -484,6 +494,7 @@ export function ProductPage() {
                       <CheckCircle2 size={14} /> Review published
                     </span>
                   )}
+                  {revError && <div className="inline-error">{revError}</div>}
                 </form>
               </div>
 
@@ -572,6 +583,7 @@ export function ProductPage() {
                   <MessageSquare size={15} />
                   Post Comment
                 </button>
+                {cmtError && <div className="inline-error">{cmtError}</div>}
               </form>
 
               <div className="comments-list">

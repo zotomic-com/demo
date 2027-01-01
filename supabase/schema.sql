@@ -212,7 +212,7 @@ create table if not exists public.wishlists (
 create table if not exists public.reviews (
   id uuid primary key default gen_random_uuid(),
   product_id uuid not null references public.products(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid references auth.users(id) on delete cascade,
   author_name text not null check (char_length(author_name) between 1 and 80),
   rating integer not null check (rating between 1 and 5),
   title text not null check (char_length(title) between 1 and 120),
@@ -227,7 +227,7 @@ create index if not exists idx_reviews_product on public.reviews(product_id, cre
 create table if not exists public.product_comments (
   id uuid primary key default gen_random_uuid(),
   product_id uuid not null references public.products(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid references auth.users(id) on delete cascade,
   parent_id uuid references public.product_comments(id) on delete cascade,
   author_name text not null check (char_length(author_name) between 1 and 80),
   is_admin boolean not null default false,
@@ -487,11 +487,43 @@ create policy "site_settings_public_read" on public.site_settings
 create policy "site_settings_admin_write" on public.site_settings
   for all using (public.is_admin()) with check (public.is_admin());
 
--- tracking_logs: ONLY admin reads/deletes
+-- tracking_logs: ONLY admin reads/deletes; visitors may append rate-limited events
 create policy "tracking_logs_admin_select" on public.tracking_logs
   for select using (public.is_admin());
 create policy "tracking_logs_admin_delete" on public.tracking_logs
   for delete using (public.is_admin());
+create policy "tracking_logs_public_insert" on public.tracking_logs
+  for insert to anon, authenticated
+  with check (public.enforce_rate_limit('tracking_log', 120, 60));
+
+-- =============================================================================
+-- 10b. Supabase Storage — public site media bucket with admin-only writes
+-- =============================================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'site-media',
+  'site-media',
+  true,
+  10485760,
+  array['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml']
+)
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+create policy "site_media_public_read" on storage.objects
+  for select using (bucket_id = 'site-media');
+create policy "site_media_admin_insert" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'site-media' and public.is_admin());
+create policy "site_media_admin_update" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'site-media' and public.is_admin())
+  with check (bucket_id = 'site-media' and public.is_admin());
+create policy "site_media_admin_delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'site-media' and public.is_admin());
 
 -- =============================================================================
 -- 11. Secure Server-Side RPCs (Tamper-Proof Checkout, Helpful Vote, Tracking)

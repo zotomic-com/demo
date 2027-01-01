@@ -11,7 +11,7 @@ import {
   User,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useStore } from '../context/StoreContext';
+import { useStore, type PublicOrderTracking } from '../context/StoreContext';
 import { formatCurrency } from '../lib/crypto';
 import type { OrderStatus } from '../types/store';
 
@@ -30,6 +30,7 @@ export function UserDashboard() {
     changePassword,
     toggleWishlist,
     addToBag,
+    trackOrderPublic,
   } = useStore();
 
   const [tab, setTab] = useState<AccountTab>(
@@ -38,6 +39,7 @@ export function UserDashboard() {
       : 'overview') as AccountTab
   );
   const [trackQuery, setTrackQuery] = useState('');
+  const [publicTracked, setPublicTracked] = useState<PublicOrderTracking | null>(null);
 
   // Profile fields
   const [name, setName] = useState(currentUser?.name ?? '');
@@ -100,6 +102,33 @@ export function UserDashboard() {
       ) ?? null
     );
   }, [trackQuery, userOrders, state.orders]);
+
+  // Guest tracking uses the rate-limited public RPC (RLS hides other users' orders)
+  useEffect(() => {
+    if (tab !== 'tracking' || currentUser) {
+      setPublicTracked(null);
+      return;
+    }
+    const q = trackQuery.trim();
+    if (!q) {
+      setPublicTracked(null);
+      return;
+    }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      trackOrderPublic(q)
+        .then((res) => {
+          if (active) setPublicTracked(res);
+        })
+        .catch(() => {
+          if (active) setPublicTracked(null);
+        });
+    }, 350);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [tab, trackQuery, currentUser, trackOrderPublic]);
 
   // Allow guest access specifically to Tracking lookup if not signed in
   if (!currentUser && tab !== 'tracking') {
@@ -352,7 +381,9 @@ export function UserDashboard() {
               </div>
             )}
 
-            {tab === 'tracking' && (
+            {tab === 'tracking' && (() => {
+              const displayTracked = currentUser ? trackedOrder : publicTracked;
+              return (
               <div>
                 <h1 className="dash-title">Order Tracking</h1>
                 <div className="tracking-search-bar">
@@ -362,11 +393,11 @@ export function UserDashboard() {
                     className="field-input shop-search-input"
                     value={trackQuery}
                     onChange={(e) => setTrackQuery(e.target.value)}
-                    placeholder="Search by Order # (MF-1041), Tracking Code (TRK-882410), or Phone"
+                    placeholder="Search by Order # (MF-1041) or Tracking Code (TRK-882410)"
                   />
                 </div>
 
-                {!trackedOrder ? (
+                {!displayTracked ? (
                   <div className="empty-panel">
                     <h3>Order not found</h3>
                     <p>Check the tracking code or order number and try again.</p>
@@ -375,19 +406,19 @@ export function UserDashboard() {
                   <div className="tracking-card">
                     <div className="tracking-card-head">
                       <div>
-                        <div className="mono-text tracking-code">{trackedOrder.orderNumber} · {trackedOrder.trackingCode}</div>
+                        <div className="mono-text tracking-code">{displayTracked.orderNumber} · {displayTracked.trackingCode}</div>
                         <div className="muted-caption">
-                          {trackedOrder.deliveryPartnerName} · {trackedOrder.paymentMethodName}
+                          {displayTracked.deliveryPartnerName} · {displayTracked.paymentMethodName}
                         </div>
                       </div>
                       <span className="tracking-status-label">
-                        {trackedOrder.status}
+                        {displayTracked.status}
                       </span>
                     </div>
 
                     <div className="tracking-steps">
                       {TRACKING_STEPS.map((step, idx) => {
-                        const activeIdx = TRACKING_STEPS.indexOf(trackedOrder.status);
+                        const activeIdx = TRACKING_STEPS.indexOf(displayTracked.status);
                         const done = activeIdx >= idx;
                         return (
                           <div key={step} className={`tracking-step${done ? ' is-done' : ''}`}>
@@ -399,7 +430,7 @@ export function UserDashboard() {
                     </div>
 
                     <div className="tracking-timeline">
-                      {trackedOrder.timeline.map((ev, i) => (
+                      {displayTracked.timeline.map((ev, i) => (
                         <div key={`${ev.timestamp}-${i}`} className="timeline-row">
                           <span className="mono-text muted-caption">
                             {new Date(ev.timestamp).toLocaleString()}
@@ -413,7 +444,8 @@ export function UserDashboard() {
                   </div>
                 )}
               </div>
-            )}
+              );
+            })()}
 
             {tab === 'wishlist' && (
               <div>

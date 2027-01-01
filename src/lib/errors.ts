@@ -27,6 +27,12 @@ export function toPoliteError(err: unknown, fallback = 'Something went wrong. Pl
   if (lower.includes('insufficient_stock')) {
     return 'One or more items in your bag are low on stock. Please adjust the quantity and try again.';
   }
+  if (lower.includes('product_unavailable')) {
+    return 'One or more items in your bag are no longer available. Please remove them and try again.';
+  }
+  if (lower.includes('empty_bag')) {
+    return 'Your bag is empty.';
+  }
   if (lower.includes('payment_unavailable')) {
     return 'The selected payment method is currently unavailable. Please choose another option.';
   }

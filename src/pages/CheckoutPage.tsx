@@ -33,6 +33,7 @@ export function CheckoutPage() {
   );
   const [paymentRef, setPaymentRef] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
 
   // Sync defaults if admin hides/publishes gateways while user is on page
@@ -55,8 +56,9 @@ export function CheckoutPage() {
   const paymentFee = activeGateway?.extraFee ?? 0;
   const grandTotal = bagSubtotal + deliveryFee + paymentFee;
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
     if (!selectedGatewayId || !activeGateway) {
       setError('No payment gateway is currently available. Please contact the store administrator.');
@@ -71,27 +73,32 @@ export function CheckoutPage() {
       return;
     }
 
-    const res = placeOrder({
-      customer: {
-        name: name.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
-        address: address.trim(),
-        city: city.trim(),
-        postalCode: postalCode.trim(),
-        country: country.trim(),
-        notes: notes.trim(),
-      },
-      paymentMethod: selectedGatewayId,
-      paymentReference: paymentRef.trim() || undefined,
-      deliveryPartnerId: selectedPartnerId,
-    });
+    setSubmitting(true);
+    try {
+      const res = await placeOrder({
+        customer: {
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          address: address.trim(),
+          city: city.trim(),
+          postalCode: postalCode.trim(),
+          country: country.trim(),
+          notes: notes.trim(),
+        },
+        paymentMethod: selectedGatewayId,
+        paymentReference: paymentRef.trim() || undefined,
+        deliveryPartnerId: selectedPartnerId,
+      });
 
-    if (!res.ok) {
-      setError(res.error ?? 'Could not place order.');
-      return;
+      if (!res.ok) {
+        setError(res.error ?? 'Could not place order.');
+        return;
+      }
+      setPlacedOrder(res.order ?? null);
+    } finally {
+      setSubmitting(false);
     }
-    setPlacedOrder(res.order ?? null);
   };
 
   if (placedOrder) {
@@ -481,14 +488,14 @@ export function CheckoutPage() {
               <button
                 type="submit"
                 className="btn btn-primary btn-full"
-                disabled={publishedGateways.length === 0 || activePartners.length === 0}
+                disabled={submitting || publishedGateways.length === 0 || activePartners.length === 0}
               >
-                Place Order · {formatCurrency(grandTotal)}
+                {submitting ? 'Placing Order…' : `Place Order · ${formatCurrency(grandTotal)}`}
               </button>
 
               <div className="checkout-trust-row">
                 <ShieldCheck size={15} strokeWidth={1.8} />
-                <span>Saved locally in browser preview until Supabase is connected.</span>
+                <span>Prices, stock and totals are verified securely on the server when you order.</span>
               </div>
             </div>
           </aside>
