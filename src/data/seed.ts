@@ -1,0 +1,658 @@
+import campTumblerImg from '../assets/images/product_camp_tumbler_1798812185501.jpg';
+import foodJarImg from '../assets/images/product_food_jar_1798812184683.jpg';
+import carafeImg from '../assets/images/product_carafe_pitcher_1798812185866.jpg';
+import slingImg from '../assets/images/product_flask_sling_1798812186316.jpg';
+import type {
+  DeliveryPartner,
+  FooterCMS,
+  HeaderCMS,
+  LandingCMS,
+  Order,
+  PaymentGatewayConfig,
+  Product,
+  ProductComment,
+  Review,
+  TrackingConfig,
+} from '../types/store';
+
+export const FLASK_CUTOUT =
+  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-cutout.webp';
+export const FLASK_ORDER_CUTOUT =
+  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-order-cutout.webp';
+export const SHOWCASE_STUDIO =
+  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-showcase-studio.webp';
+export const SHOWCASE_RIVER =
+  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-showcase-river.webp';
+export const SHOWCASE_TRAIL =
+  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-showcase-trail.webp';
+export const SHOWCASE_LAKE =
+  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-showcase-lake.webp';
+export const THERMAL_HOT =
+  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-thermal-hot.webp';
+export const THERMAL_COLD =
+  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-thermal-cold.webp';
+export const BENTO_LID =
+  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-bento-lid.webp';
+export const BENTO_SUNNY =
+  'https://www.gstatic.com/aistudio/starter-apps/flask-applet/flask-bento-sunny.webp';
+
+export const INITIAL_PRODUCTS: Product[] = [
+  {
+    id: 'prod-material-flask',
+    slug: 'material-flask',
+    name: 'Material Flask',
+    category: 'Bottles',
+    sku: 'MF-950-SG',
+    price: 48,
+    cost: 19,
+    stock: 64,
+    shortDescription: 'Double-wall 18/8 stainless steel insulated flask built for trail days and commutes.',
+    description:
+      'Engineered with a vacuum-sealed double wall of pro-grade 18/8 stainless steel, the Material Flask holds icy water at 4°C for 24 hours and morning coffee at 85°C for 12. Finished in a tactile matte powder coat that grips securely even in rain or snow, with a machined dual-threaded chug collar designed for zero leaks inside packed bags.',
+    image: FLASK_ORDER_CUTOUT,
+    gallery: [FLASK_ORDER_CUTOUT, SHOWCASE_STUDIO, SHOWCASE_RIVER, SHOWCASE_TRAIL, SHOWCASE_LAKE],
+    finishes: [
+      { id: 'sage', name: 'Alpine Sage', hex: '#48634B' },
+      { id: 'basalt', name: 'Basalt Black', hex: '#222624' },
+      { id: 'glacier', name: 'Glacier Silver', hex: '#B4BDB8' },
+    ],
+    sizes: [
+      { label: '750 ml', price: 42, cost: 16, scale: 0.94, heightCm: 24.2, diameterCm: 7.4, weightG: 430, cupHolderFit: true },
+      { label: '950 ml', price: 48, cost: 19, scale: 1.0, heightCm: 26.8, diameterCm: 8.6, weightG: 520, cupHolderFit: false },
+      { label: '1.2 L', price: 54, cost: 22, scale: 1.06, heightCm: 29.4, diameterCm: 9.1, weightG: 610, cupHolderFit: false },
+    ],
+    specs: [
+      { key: 'Insulation', value: '24h cold, 12h hot' },
+      { key: 'Steel', value: '18/8 pro-grade double wall' },
+      { key: 'Lid', value: 'Leakproof dual-thread chug cap' },
+      { key: 'Warranty', value: 'Lifetime replacement' },
+    ],
+    featured: true,
+    published: true,
+    createdAt: '2026-10-01T08:00:00Z',
+  },
+  {
+    id: 'prod-camp-tumbler',
+    slug: 'basalt-camp-tumbler',
+    name: 'Basalt Camp Tumbler',
+    category: 'Drinkware',
+    sku: 'MF-MUG-350',
+    price: 32,
+    cost: 12,
+    stock: 42,
+    shortDescription: 'Vacuum-insulated camp mug with press-fit sip lid and balanced flat handle.',
+    description:
+      'Designed for crisp alpine mornings and studio desks alike. The Basalt Camp Tumbler pairs a heavy-gauge steel rim with a shatterproof press-fit sip lid to trap steam without imparting metallic flavor.',
+    image: campTumblerImg,
+    gallery: [campTumblerImg, SHOWCASE_LAKE],
+    finishes: [
+      { id: 'basalt', name: 'Basalt Black', hex: '#222624' },
+      { id: 'sage', name: 'Alpine Sage', hex: '#48634B' },
+    ],
+    sizes: [
+      { label: '350 ml', price: 32, cost: 12, scale: 0.96, heightCm: 11.4, diameterCm: 8.4, weightG: 290, cupHolderFit: true },
+      { label: '470 ml', price: 38, cost: 15, scale: 1.04, heightCm: 13.8, diameterCm: 8.6, weightG: 340, cupHolderFit: true },
+    ],
+    specs: [
+      { key: 'Insulation', value: '6h hot, 10h cold' },
+      { key: 'Finish', value: 'Matte scratch-resistant coat' },
+      { key: 'Dishwasher', value: 'Top-rack safe lid & body' },
+      { key: 'Warranty', value: 'Lifetime replacement' },
+    ],
+    featured: true,
+    published: true,
+    createdAt: '2026-10-12T08:00:00Z',
+  },
+  {
+    id: 'prod-thermal-food-jar',
+    slug: 'thermal-food-jar',
+    name: 'Thermal Food Jar',
+    category: 'Camp Kitchen',
+    sku: 'MF-JAR-600',
+    price: 44,
+    cost: 18,
+    stock: 28,
+    shortDescription: 'Wide-mouth insulated canister for hot trail meals or chilled recovery bowls.',
+    description:
+      'A wide 85 mm opening makes filling, eating, and cleaning effortless outdoors. The pressure-release steel screw cap opens smoothly even after steep elevation changes.',
+    image: foodJarImg,
+    gallery: [foodJarImg, SHOWCASE_TRAIL],
+    finishes: [
+      { id: 'sage', name: 'Alpine Sage', hex: '#48634B' },
+      { id: 'basalt', name: 'Basalt Black', hex: '#222624' },
+    ],
+    sizes: [
+      { label: '480 ml', price: 40, cost: 16, scale: 0.95, heightCm: 14.5, diameterCm: 9.2, weightG: 390, cupHolderFit: false },
+      { label: '600 ml', price: 44, cost: 18, scale: 1.0, heightCm: 16.8, diameterCm: 9.4, weightG: 445, cupHolderFit: false },
+    ],
+    specs: [
+      { key: 'Insulation', value: '12h hot, 18h cold' },
+      { key: 'Mouth Width', value: '85 mm wide access' },
+      { key: 'Seal', value: 'Food-grade silicone gasket' },
+      { key: 'Warranty', value: 'Lifetime replacement' },
+    ],
+    featured: true,
+    published: true,
+    createdAt: '2026-10-20T08:00:00Z',
+  },
+  {
+    id: 'prod-glacier-carafe',
+    slug: 'glacier-pour-carafe',
+    name: 'Glacier Pour Carafe',
+    category: 'Camp Kitchen',
+    sku: 'MF-CAR-1000',
+    price: 68,
+    cost: 27,
+    stock: 19,
+    shortDescription: 'Brushed 1L thermal coffee carafe with precision thumb-lever pour spout.',
+    description:
+      'Pour a clean, drip-free stream around camp or at the breakfast table. Double-wall vacuum copper-lined insulation keeps batch-brewed coffee piping hot for hours without scorched flavor.',
+    image: carafeImg,
+    gallery: [carafeImg, SHOWCASE_RIVER],
+    finishes: [
+      { id: 'glacier', name: 'Glacier Silver', hex: '#B4BDB8' },
+      { id: 'basalt', name: 'Basalt Black', hex: '#222624' },
+    ],
+    sizes: [
+      { label: '1.0 L', price: 68, cost: 27, scale: 1.0, heightCm: 21.6, diameterCm: 10.8, weightG: 710, cupHolderFit: false },
+      { label: '1.5 L', price: 82, cost: 34, scale: 1.08, heightCm: 24.8, diameterCm: 11.4, weightG: 840, cupHolderFit: false },
+    ],
+    specs: [
+      { key: 'Insulation', value: '16h hot, 28h cold' },
+      { key: 'Pour Mechanism', value: 'One-hand thumb lever' },
+      { key: 'Handle', value: 'Heat-isolated matte polymer' },
+      { key: 'Warranty', value: 'Lifetime replacement' },
+    ],
+    featured: false,
+    published: true,
+    createdAt: '2026-11-02T08:00:00Z',
+  },
+  {
+    id: 'prod-trail-sling-kit',
+    slug: 'trail-sling-cap-kit',
+    name: 'Trail Sling & Cap Kit',
+    category: 'Accessories',
+    sku: 'MF-ACC-KIT',
+    price: 26,
+    cost: 8,
+    stock: 8,
+    shortDescription: 'Woven paracord carry sling, brushed steel carabiner, and spare chug lid.',
+    description:
+      'Upgrade any wide-mouth Material Flask for hands-free ridge scrambling. Includes a mil-spec woven sage paracord strap, machined stainless gate carabiner, and backup dual-threaded chug cap.',
+    image: slingImg,
+    gallery: [slingImg, BENTO_LID],
+    finishes: [
+      { id: 'sage', name: 'Alpine Sage', hex: '#48634B' },
+      { id: 'basalt', name: 'Basalt Black', hex: '#222624' },
+    ],
+    sizes: [
+      { label: 'Standard Fit', price: 26, cost: 8, scale: 1.0, heightCm: 8.5, diameterCm: 6.4, weightG: 165, cupHolderFit: false },
+    ],
+    specs: [
+      { key: 'Compatibility', value: 'All 750ml–1.2L Material Flasks' },
+      { key: 'Cord Rating', value: '550-lb tensile braided paracord' },
+      { key: 'Hardware', value: 'Brushed 304 stainless steel' },
+      { key: 'Warranty', value: '5-year trail guarantee' },
+    ],
+    featured: false,
+    published: true,
+    createdAt: '2026-11-15T08:00:00Z',
+  },
+];
+
+export const INITIAL_REVIEWS: Review[] = [
+  {
+    id: 'rev-1',
+    productId: 'prod-material-flask',
+    authorName: 'Daniel K.',
+    rating: 5,
+    title: 'Bone-dry pack after three rainy days',
+    body: 'Carried the 950 ml Alpine Sage on a 42 km traverse. Zero condensation inside my pack and the ice cubes still rattled the following afternoon.',
+    verifiedPurchase: true,
+    helpfulCount: 14,
+    createdAt: '2026-11-28T11:20:00Z',
+  },
+  {
+    id: 'rev-2',
+    productId: 'prod-material-flask',
+    authorName: 'Nadia Rahman',
+    rating: 5,
+    title: 'Matte powder coat actually grips',
+    body: 'Most coated bottles turn slick when damp. This texture feels like honed stone and hasn’t picked up a single chip after daily commute drops.',
+    verifiedPurchase: true,
+    helpfulCount: 9,
+    createdAt: '2026-12-06T09:15:00Z',
+  },
+  {
+    id: 'rev-3',
+    productId: 'prod-material-flask',
+    authorName: 'Toby M.',
+    rating: 4,
+    title: 'Solid thermal hold, check cup holder size',
+    body: 'Keeps coffee steaming all morning. Note that the 950 ml is wider than compact car cup holders—go with the 750 ml if that matters to you.',
+    verifiedPurchase: true,
+    helpfulCount: 6,
+    createdAt: '2026-12-14T16:40:00Z',
+  },
+  {
+    id: 'rev-4',
+    productId: 'prod-camp-tumbler',
+    authorName: 'Sadia Ahmed',
+    rating: 5,
+    title: 'My daily desk and porch mug',
+    body: 'Clean handle balance and zero metallic aftertaste with pour-over coffee.',
+    verifiedPurchase: true,
+    helpfulCount: 5,
+    createdAt: '2026-12-18T10:00:00Z',
+  },
+];
+
+export const INITIAL_COMMENTS: ProductComment[] = [
+  {
+    id: 'cmt-1',
+    productId: 'prod-material-flask',
+    authorName: 'Arif H.',
+    body: 'Does the 750 ml size fit standard bicycle bottle cages?',
+    parentId: null,
+    createdAt: '2026-12-10T14:20:00Z',
+  },
+  {
+    id: 'cmt-2',
+    productId: 'prod-material-flask',
+    authorName: 'Material Support',
+    isAdmin: true,
+    body: 'Yes! The 750 ml has a 74 mm diameter, which fits standard road and gravel bike cages snugly.',
+    parentId: 'cmt-1',
+    createdAt: '2026-12-10T16:05:00Z',
+  },
+];
+
+export const INITIAL_PAYMENT_GATEWAYS: PaymentGatewayConfig[] = [
+  {
+    id: 'stripe',
+    name: 'Stripe (Credit / Debit Card)',
+    description: 'Pay securely with Visa, Mastercard, or American Express.',
+    published: true,
+    mode: 'sandbox',
+    accountLabel: 'Merchant Descriptor',
+    accountValue: 'MATERIAL FLASK',
+    instructions: 'Card payments are simulated in local preview mode until connected to Supabase & Stripe webhooks.',
+    extraFee: 0,
+    requiresTrxId: false,
+  },
+  {
+    id: 'paypal',
+    name: 'PayPal',
+    description: 'Fast checkout with your PayPal balance or linked bank.',
+    published: true,
+    mode: 'sandbox',
+    accountLabel: 'PayPal Receiver Email',
+    accountValue: 'payments@materialflask.example',
+    instructions: 'Confirm your PayPal account email below to complete the demo order.',
+    extraFee: 0,
+    requiresTrxId: false,
+  },
+  {
+    id: 'bkash',
+    name: 'bKash',
+    description: 'Mobile financial transfer via bKash Send Money / Merchant.',
+    published: true,
+    mode: 'live',
+    accountLabel: 'bKash Merchant Number',
+    accountValue: '01700-000000',
+    instructions: 'Send the exact total to the bKash number above, then enter your Transaction ID (TrxID) below.',
+    extraFee: 0,
+    requiresTrxId: true,
+  },
+  {
+    id: 'nagad',
+    name: 'Nagad',
+    description: 'Instant mobile payment via Nagad Merchant.',
+    published: true,
+    mode: 'live',
+    accountLabel: 'Nagad Merchant Number',
+    accountValue: '01800-000000',
+    instructions: 'Complete payment to the Nagad number above and provide your TrxID for fast verification.',
+    extraFee: 0,
+    requiresTrxId: true,
+  },
+  {
+    id: 'cod',
+    name: 'Cash on Delivery',
+    description: 'Pay with cash directly to the courier when your parcel arrives.',
+    published: true,
+    mode: 'live',
+    accountLabel: 'Confirmation Policy',
+    accountValue: 'Phone verification before dispatch',
+    instructions: 'Please keep the exact payable amount ready at delivery.',
+    extraFee: 2,
+    requiresTrxId: false,
+  },
+];
+
+export const INITIAL_DELIVERY_PARTNERS: DeliveryPartner[] = [
+  {
+    id: 'dp-standard',
+    name: 'Standard Ground Courier',
+    fee: 5,
+    eta: '3–5 business days',
+    coverage: 'Nationwide',
+    trackingUrlTemplate: 'https://track.example/standard/{code}',
+    active: true,
+  },
+  {
+    id: 'dp-steadfast',
+    name: 'Steadfast Express',
+    fee: 4,
+    eta: '1–3 business days',
+    coverage: 'Metro & Regional',
+    trackingUrlTemplate: 'https://steadfast.example/track/{code}',
+    active: true,
+  },
+  {
+    id: 'dp-pathao',
+    name: 'Pathao Parcel',
+    fee: 6,
+    eta: '24–48 hours',
+    coverage: 'Major Cities',
+    trackingUrlTemplate: 'https://pathao.example/parcel/{code}',
+    active: true,
+  },
+  {
+    id: 'dp-dhl',
+    name: 'DHL Air Priority',
+    fee: 18,
+    eta: '2–4 days worldwide',
+    coverage: 'International',
+    trackingUrlTemplate: 'https://dhl.example/track/{code}',
+    active: true,
+  },
+];
+
+export const INITIAL_ORDERS: Order[] = [
+  {
+    id: 'ord-1001',
+    orderNumber: 'MF-1041',
+    trackingCode: 'TRK-882410',
+    userId: null,
+    customer: {
+      name: 'Rafiul Islam',
+      email: 'rafiul@example.com',
+      phone: '+880 1711-223344',
+      address: 'House 14, Road 7, Banani',
+      city: 'Dhaka',
+      postalCode: '1213',
+      country: 'Bangladesh',
+    },
+    items: [
+      {
+        productId: 'prod-material-flask',
+        slug: 'material-flask',
+        name: 'Material Flask',
+        image: FLASK_ORDER_CUTOUT,
+        finishId: 'sage',
+        finishName: 'Alpine Sage',
+        sizeLabel: '950 ml',
+        price: 48,
+        cost: 19,
+        qty: 2,
+      },
+    ],
+    subtotal: 96,
+    deliveryFee: 4,
+    paymentFee: 0,
+    total: 100,
+    totalCost: 38,
+    paymentMethod: 'bkash',
+    paymentMethodName: 'bKash',
+    paymentReference: 'BL94K82MXP',
+    deliveryPartnerId: 'dp-steadfast',
+    deliveryPartnerName: 'Steadfast Express',
+    status: 'delivered',
+    timeline: [
+      { status: 'new', note: 'Order placed via bKash.', timestamp: '2026-12-20T09:10:00Z' },
+      { status: 'processing', note: 'Packed at studio warehouse.', timestamp: '2026-12-20T14:20:00Z' },
+      { status: 'shipped', note: 'Handed to Steadfast Express.', timestamp: '2026-12-21T08:00:00Z' },
+      { status: 'delivered', note: 'Signed & delivered.', timestamp: '2026-12-22T15:45:00Z' },
+    ],
+    createdAt: '2026-12-20T09:10:00Z',
+    updatedAt: '2026-12-22T15:45:00Z',
+  },
+  {
+    id: 'ord-1002',
+    orderNumber: 'MF-1042',
+    trackingCode: 'TRK-882489',
+    userId: null,
+    customer: {
+      name: 'Elena Rostova',
+      email: 'elena@example.com',
+      phone: '+1 415-555-0192',
+      address: '410 Alpine Ridge Rd',
+      city: 'Boulder',
+      postalCode: '80302',
+      country: 'United States',
+    },
+    items: [
+      {
+        productId: 'prod-glacier-carafe',
+        slug: 'glacier-pour-carafe',
+        name: 'Glacier Pour Carafe',
+        image: carafeImg,
+        finishId: 'glacier',
+        finishName: 'Glacier Silver',
+        sizeLabel: '1.0 L',
+        price: 68,
+        cost: 27,
+        qty: 1,
+      },
+      {
+        productId: 'prod-camp-tumbler',
+        slug: 'basalt-camp-tumbler',
+        name: 'Basalt Camp Tumbler',
+        image: campTumblerImg,
+        finishId: 'basalt',
+        finishName: 'Basalt Black',
+        sizeLabel: '350 ml',
+        price: 32,
+        cost: 12,
+        qty: 1,
+      },
+    ],
+    subtotal: 100,
+    deliveryFee: 18,
+    paymentFee: 0,
+    total: 118,
+    totalCost: 39,
+    paymentMethod: 'stripe',
+    paymentMethodName: 'Stripe (Credit / Debit Card)',
+    paymentReference: 'STRIPE-DEMO-7821',
+    deliveryPartnerId: 'dp-dhl',
+    deliveryPartnerName: 'DHL Air Priority',
+    status: 'pending',
+    timeline: [
+      { status: 'new', note: 'Order placed via Stripe.', timestamp: '2026-12-29T18:30:00Z' },
+      { status: 'pending', note: 'Awaiting dispatch batch.', timestamp: '2026-12-30T08:00:00Z' },
+    ],
+    createdAt: '2026-12-29T18:30:00Z',
+    updatedAt: '2026-12-30T08:00:00Z',
+  },
+  {
+    id: 'ord-1003',
+    orderNumber: 'MF-1043',
+    trackingCode: 'TRK-882514',
+    userId: null,
+    customer: {
+      name: 'Tanvir Hasan',
+      email: 'tanvir@example.com',
+      phone: '+880 1819-778899',
+      address: 'Flat 4B, Nasirabad Housing',
+      city: 'Chattogram',
+      postalCode: '4225',
+      country: 'Bangladesh',
+    },
+    items: [
+      {
+        productId: 'prod-thermal-food-jar',
+        slug: 'thermal-food-jar',
+        name: 'Thermal Food Jar',
+        image: foodJarImg,
+        finishId: 'sage',
+        finishName: 'Alpine Sage',
+        sizeLabel: '600 ml',
+        price: 44,
+        cost: 18,
+        qty: 1,
+      },
+    ],
+    subtotal: 44,
+    deliveryFee: 6,
+    paymentFee: 2,
+    total: 52,
+    totalCost: 18,
+    paymentMethod: 'cod',
+    paymentMethodName: 'Cash on Delivery',
+    deliveryPartnerId: 'dp-pathao',
+    deliveryPartnerName: 'Pathao Parcel',
+    status: 'new',
+    timeline: [
+      { status: 'new', note: 'Cash on Delivery order received.', timestamp: '2027-01-01T04:10:00Z' },
+    ],
+    createdAt: '2027-01-01T04:10:00Z',
+    updatedAt: '2027-01-01T04:10:00Z',
+  },
+];
+
+export const INITIAL_LANDING_CMS: LandingCMS = {
+  heroTitle: 'Built for altitude.',
+  heroSub:
+    'A sturdy stainless steel bottle made for long trail days and everyday commutes, keeping drinks cold or steaming without ever sweating in your bag.',
+  heroPrimaryCta: 'Shop Flask',
+  heroSecondaryCta: 'Explore',
+  heroImage: FLASK_CUTOUT,
+  showcaseSlides: [
+    {
+      id: 'stage-1',
+      src: SHOWCASE_STUDIO,
+      alt: 'Material Flask standing on honed dark basalt slate in an architectural studio',
+      title: 'Alpine Sage Matte',
+      sub: 'Powder-coated 18/8 stainless steel',
+    },
+    {
+      id: 'stage-2',
+      src: SHOWCASE_RIVER,
+      alt: 'Material Flask on a sunlit cedar picnic table beside a clear mountain river',
+      title: 'Made for the Outside',
+      sub: 'Zero condensation from morning trails to sunny riverbanks',
+    },
+    {
+      id: 'stage-3',
+      src: SHOWCASE_TRAIL,
+      alt: 'Material Flask resting on a sunlit granite boulder overlooking golden alpine meadows',
+      title: 'Machined Steel Collar',
+      sub: 'Leakproof chug lid built to take a knock',
+    },
+    {
+      id: 'stage-4',
+      src: SHOWCASE_LAKE,
+      alt: 'Material Flask on a stone lakeside dock at dusk overlooking calm alpine water',
+      title: 'All-Day Carry',
+      sub: 'Built to go from sunny ridge hikes to quiet evening camp',
+    },
+  ],
+  thermalTitle: 'Icy cold or piping hot.',
+  thermalSub:
+    'Thick double-wall steel keeps water icy for 24 hours and morning coffee steaming for 12, while the outside stays completely dry.',
+  thermalColdLabel: '24h Cold',
+  thermalHotLabel: '12h Hot',
+  thermalColdValue: '4°C',
+  thermalColdCaption: 'Cold retention',
+  thermalHotValue: '85°C',
+  thermalHotCaption: 'Heat retention',
+  thermalColdImage: THERMAL_COLD,
+  thermalHotImage: THERMAL_HOT,
+  craftTitle: 'Engineered to endure.',
+  bentoTiles: [
+    {
+      id: 'bento-1',
+      title: 'Leakproof Chug Lid',
+      sub: 'Dual-threaded seal with integrated carry loop',
+      image: BENTO_LID,
+    },
+    {
+      id: 'bento-2',
+      title: 'Powder Coat',
+      sub: 'Tactile matte grip that never slips wet',
+      image: BENTO_SUNNY,
+    },
+    {
+      id: 'bento-3',
+      title: '950 ml',
+      sub: '520 g empty weight',
+      badge: '18/8 Steel',
+      image: '',
+      isSpecsCanvas: true,
+    },
+  ],
+  orderTitle: 'Material Flask',
+  orderImage: FLASK_ORDER_CUTOUT,
+  orderSpecs: [
+    { key: 'Insulation', value: '24h cold, 12h hot' },
+    { key: 'Steel', value: '18/8 pro-grade double wall' },
+    { key: 'Warranty', value: 'Lifetime replacement' },
+  ],
+  orderCtaLabel: 'Add to Bag',
+};
+
+export const INITIAL_HEADER_CMS: HeaderCMS = {
+  wordmark: 'Material',
+  logoImage: '',
+  menuItems: [
+    { id: 'nav-shop', label: 'Shop', target: 'shop', type: 'route', visible: true },
+    { id: 'nav-showcase', label: 'Showcase', target: '#showcase', type: 'hash', visible: true },
+    { id: 'nav-specs', label: 'Specs', target: '#craft', type: 'hash', visible: true },
+  ],
+};
+
+export const INITIAL_FOOTER_CMS: FooterCMS = {
+  brand: 'Material',
+  tagline: 'Built for altitude.',
+  description: 'Precision double-wall vessels crafted for mountain trails and everyday carry.',
+  copyright: '© 2027 Material',
+  links: [
+    { id: 'fl-shop', label: 'Shop All', target: 'shop', type: 'route' },
+    { id: 'fl-track', label: 'Track Order', target: 'account', type: 'route' },
+    { id: 'fl-checkout', label: 'Checkout', target: 'checkout', type: 'route' },
+  ],
+  socialLinks: [
+    { id: 'soc-ig', platform: 'instagram', label: 'Instagram', url: 'https://instagram.com' },
+    { id: 'soc-yt', platform: 'youtube', label: 'YouTube', url: 'https://youtube.com' },
+    { id: 'soc-tt', platform: 'tiktok', label: 'TikTok', url: 'https://tiktok.com' },
+  ],
+};
+
+export const INITIAL_TRACKING: TrackingConfig = {
+  gscVerificationToken: '',
+  gscDomain: '',
+  sitemapPath: '/sitemap.xml',
+  allowIndexing: true,
+  gtmEnabled: false,
+  gtmContainerId: '',
+  fbPixelEnabled: false,
+  fbPixelId: '',
+  fbEvents: {
+    pageView: true,
+    viewContent: true,
+    addToCart: true,
+    initiateCheckout: true,
+    purchase: true,
+  },
+  tiktokEnabled: false,
+  tiktokPixelId: '',
+  tiktokEvents: {
+    pageView: true,
+    viewContent: true,
+    addToCart: true,
+    initiateCheckout: true,
+    completePayment: true,
+  },
+};
