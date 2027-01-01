@@ -77,18 +77,23 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- Block non-admins from elevating their own role via DevTools / REST API
+-- Block non-admins from elevating their own role via DevTools / REST API.
+-- SECURITY INVOKER so current_user reflects the caller: browser clients run as
+-- anon / authenticated and are blocked unless already admin, while trusted
+-- server-side tooling (service_role via the secret key, or postgres in the SQL
+-- editor / Management API, e.g. scripts/setup-admin.mjs) may assign roles.
 create or replace function public.prevent_role_escalation()
 returns trigger
 language plpgsql
-security definer
 set search_path = public
 as $$
 begin
   if new.id is distinct from old.id then
     raise exception 'Operation not permitted';
   end if;
-  if new.role is distinct from old.role and not public.is_admin() then
+  if new.role is distinct from old.role
+     and current_user not in ('service_role', 'postgres', 'supabase_admin')
+     and not public.is_admin() then
     raise exception 'Operation not permitted';
   end if;
   return new;
