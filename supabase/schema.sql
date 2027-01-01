@@ -179,7 +179,11 @@ create table if not exists public.products (
   short_description text not null default '',
   description text not null default '',
   image text not null default '',
-  gallery jsonb not null default '[]'::jsonb,
+  gallery jsonb not null default '[]'::jsonb
+    check (
+      jsonb_typeof(gallery) = 'array'
+      and not jsonb_path_exists(gallery, '$[*] ? (@.type() != "string")')
+    ),
   finishes jsonb not null default '[]'::jsonb,
   sizes jsonb not null default '[]'::jsonb,
   specs jsonb not null default '[]'::jsonb,

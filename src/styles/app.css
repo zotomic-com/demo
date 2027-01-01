@@ -1245,8 +1245,19 @@ body {
 
 .summary-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
+  font-size: 14px;
+}
+
+.summary-qty-row {
+  margin-top: 8px;
+  gap: 8px;
+}
+
+.summary-qty-row .qty-btn {
+  width: 26px;
+  height: 26px;
   font-size: 14px;
 }
 
@@ -1906,6 +1917,56 @@ body {
 .image-field-actions {
   display: flex;
   gap: 8px;
+}
+
+.product-gallery-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.product-gallery-editor-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.product-gallery-editor-head .field-label {
+  margin-bottom: 2px;
+}
+
+.product-gallery-item {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.product-gallery-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.product-gallery-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.product-gallery-item-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.product-gallery-item .field-group {
+  gap: 0;
 }
 
 .code-preview-box {

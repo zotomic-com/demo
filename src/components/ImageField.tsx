@@ -5,10 +5,11 @@ import { toPoliteError } from '../lib/errors';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 interface ImageFieldProps {
-  label: string;
+  label?: string;
   value: string;
   onChange: (nextUrl: string) => void;
   placeholder?: string;
+  hideRemove?: boolean;
 }
 
 const MEDIA_BUCKET = 'site-media';
@@ -48,7 +49,7 @@ async function compressToWebpBlob(file: File): Promise<Blob> {
   return blob ?? file;
 }
 
-export function ImageField({ label, value, onChange, placeholder }: ImageFieldProps) {
+export function ImageField({ label, value, onChange, placeholder, hideRemove }: ImageFieldProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [error, setError] = useState<string>('');
   const [uploading, setUploading] = useState(false);
@@ -134,11 +135,11 @@ export function ImageField({ label, value, onChange, placeholder }: ImageFieldPr
 
   return (
     <div className="field-group">
-      <label className="field-label">{label}</label>
+      {label ? <label className="field-label">{label}</label> : null}
       <div className="image-field-row">
         <div className="image-field-preview">
           {hasPreview ? (
-            <img src={value} alt={label} referrerPolicy="no-referrer" />
+            <img src={value} alt={label ?? 'Product image'} referrerPolicy="no-referrer" />
           ) : (
             <ImagePlus size={20} strokeWidth={1.6} />
           )}
@@ -171,7 +172,7 @@ export function ImageField({ label, value, onChange, placeholder }: ImageFieldPr
               <ImagePlus size={14} strokeWidth={1.8} />
               {uploading ? 'Uploading…' : 'Upload'}
             </button>
-            {value && (
+            {!hideRemove && value && (
               <button
                 type="button"
                 className="btn btn-ghost btn-xs btn-danger-ghost"

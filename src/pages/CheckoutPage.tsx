@@ -5,7 +5,7 @@ import { formatCurrency } from '../lib/crypto';
 import type { Order, PaymentGatewayId } from '../types/store';
 
 export function CheckoutPage() {
-  const { state, currentUser, bagSubtotal, placeOrder, navigate } = useStore();
+  const { state, currentUser, bagSubtotal, updateBagQty, placeOrder, navigate } = useStore();
 
   const publishedGateways = useMemo(
     () => state.paymentGateways.filter((g) => g.published),
@@ -437,7 +437,7 @@ export function CheckoutPage() {
             <div className="summary-card">
               <h2 className="section-heading-sm">Order Summary</h2>
               <div className="summary-items">
-                {state.bag.map((item) => (
+                {state.bag.map((item, idx) => (
                   <div
                     key={`${item.productId}-${item.finishId}-${item.sizeLabel}`}
                     className="summary-item"
@@ -452,7 +452,26 @@ export function CheckoutPage() {
                     <div className="summary-item-info">
                       <div className="summary-item-name">{item.name}</div>
                       <div className="muted-caption">
-                        {item.finishName} · {item.sizeLabel} · Qty {item.qty}
+                        {item.finishName} · {item.sizeLabel}
+                      </div>
+                      <div className="bag-qty-row summary-qty-row">
+                        <button
+                          type="button"
+                          className="qty-btn"
+                          aria-label={`Decrease quantity of ${item.name}`}
+                          onClick={() => updateBagQty(idx, -1)}
+                        >
+                          -
+                        </button>
+                        <span className="bag-qty tabular-nums">{item.qty}</span>
+                        <button
+                          type="button"
+                          className="qty-btn"
+                          aria-label={`Increase quantity of ${item.name}`}
+                          onClick={() => updateBagQty(idx, 1)}
+                        >
+                          +
+                        </button>
                       </div>
                     </div>
                     <span className="tabular-nums">

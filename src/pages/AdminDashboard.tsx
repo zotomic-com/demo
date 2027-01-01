@@ -74,7 +74,7 @@ export function AdminDashboard() {
   const [pStock, setPStock] = useState(25);
   const [pShortDesc, setPShortDesc] = useState('');
   const [pDesc, setPDesc] = useState('');
-  const [pImage, setPImage] = useState('');
+  const [pImages, setPImages] = useState<string[]>(['']);
   const [pPublished, setPPublished] = useState(true);
   const [productError, setProductError] = useState('');
 
@@ -147,7 +147,7 @@ export function AdminDashboard() {
     setPStock(20);
     setPShortDesc('');
     setPDesc('');
-    setPImage('');
+    setPImages(['']);
     setPPublished(true);
     setProductError('');
     setProductModalOpen(true);
@@ -163,10 +163,41 @@ export function AdminDashboard() {
     setPStock(p.stock);
     setPShortDesc(p.shortDescription);
     setPDesc(p.description);
-    setPImage(p.image);
+    const images = [...p.gallery].map((img) => img.trim()).filter(Boolean);
+    if (p.image.trim()) {
+      const existingIdx = images.indexOf(p.image.trim());
+      if (existingIdx > 0) images.splice(existingIdx, 1);
+      if (existingIdx !== 0) images.unshift(p.image.trim());
+    }
+    setPImages(images.length > 0 ? images : ['']);
     setPPublished(p.published);
     setProductError('');
     setProductModalOpen(true);
+  };
+
+  const updateProductImage = (index: number, url: string) => {
+    setPImages((prev) => prev.map((img, i) => (i === index ? url : img)));
+  };
+
+  const addProductImage = () => {
+    setPImages((prev) => [...prev, '']);
+  };
+
+  const removeProductImage = (index: number) => {
+    setPImages((prev) => {
+      const next = prev.filter((_, i) => i !== index);
+      return next.length > 0 ? next : [''];
+    });
+  };
+
+  const makeCoverImage = (index: number) => {
+    setPImages((prev) => {
+      if (index <= 0 || index >= prev.length) return prev;
+      const next = [...prev];
+      const [picked] = next.splice(index, 1);
+      next.unshift(picked);
+      return next;
+    });
   };
 
   const handleSaveProduct = async (e: FormEvent) => {
@@ -178,6 +209,10 @@ export function AdminDashboard() {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '');
+    const cleanedImages = Array.from(
+      new Set(pImages.map((img) => img.trim()).filter(Boolean))
+    );
+    const mainImage = cleanedImages[0] ?? '';
 
     if (editingProductId) {
       const ok = await updateProduct(editingProductId, {
@@ -189,7 +224,8 @@ export function AdminDashboard() {
         stock: Number(pStock),
         shortDescription: pShortDesc.trim(),
         description: pDesc.trim(),
-        image: pImage.trim(),
+        image: mainImage,
+        gallery: cleanedImages,
         published: pPublished,
       });
       if (!ok) {
@@ -207,8 +243,8 @@ export function AdminDashboard() {
         stock: Number(pStock),
         shortDescription: pShortDesc.trim() || 'Double-wall insulated stainless gear.',
         description: pDesc.trim() || pShortDesc.trim() || 'Built for trail days and everyday carry.',
-        image: pImage.trim(),
-        gallery: pImage.trim() ? [pImage.trim()] : [],
+        image: mainImage,
+        gallery: cleanedImages,
         finishes: [
           { id: 'sage', name: 'Alpine Sage', hex: '#48634B' },
           { id: 'basalt', name: 'Basalt Black', hex: '#222624' },
@@ -964,7 +1000,65 @@ export function AdminDashboard() {
               />
             </div>
 
-            <ImageField label="Product Image" value={pImage} onChange={setPImage} />
+            <div className="product-gallery-editor">
+              <div className="product-gallery-editor-head">
+                <div>
+                  <label className="field-label">Product Images</label>
+                  <p className="muted-caption">
+                    The first image is the shop cover. Every image here appears in the product page gallery.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={addProductImage}
+                >
+                  <Plus size={14} strokeWidth={1.8} />
+                  Add Image
+                </button>
+              </div>
+
+              {pImages.map((img, idx) => (
+                <div key={idx} className="product-gallery-item">
+                  <div className="product-gallery-item-head">
+                    <span className="product-gallery-item-title">
+                      {idx === 0 ? 'Cover Image (Main)' : `Gallery Image ${idx + 1}`}
+                    </span>
+                    <div className="product-gallery-item-tools">
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs"
+                          onClick={() => makeCoverImage(idx)}
+                        >
+                          Make Cover
+                        </button>
+                      )}
+                      {pImages.length > 1 && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs btn-danger-ghost"
+                          onClick={() => removeProductImage(idx)}
+                        >
+                          <Trash2 size={14} strokeWidth={1.8} />
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <ImageField
+                    value={img}
+                    onChange={(url) => updateProductImage(idx, url)}
+                    placeholder={
+                      idx === 0
+                        ? 'https://... cover image URL or upload an image'
+                        : 'https://... gallery image URL or upload an image'
+                    }
+                    hideRemove
+                  />
+                </div>
+              ))}
+            </div>
 
             {productError && <div className="inline-error">{productError}</div>}
 

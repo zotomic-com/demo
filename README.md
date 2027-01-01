@@ -7,7 +7,8 @@ Interactive 3D product landing page and storefront (Vite + React + TypeScript) w
 - WebGL hero canvas, pinned product showcase, thermal comparison slider and finish configurator
 - Storefront: shop, product pages, bag drawer, checkout and public order tracking
 - Accounts: email/password auth via Supabase (falls back to a local demo store when Supabase is not configured)
-- Admin dashboard: products, orders, payment gateways, delivery partners, CMS and tracking logs
+- Admin dashboard: products (with multi-image gallery editor — add, remove, reorder/cover), orders, payment gateways, delivery partners, CMS and tracking logs
+- Checkout: adjust product quantities with + / − steppers directly in the order summary
 - Fully database-driven: products, orders, CMS (hero/logo/gallery images), gateways, delivery partners, reviews, comments, tracking logs and uploaded media are stored in Supabase
 - Hardened database: Row Level Security on every table, server-side pricing/stock RPCs and DB rate limiting
 
@@ -40,7 +41,8 @@ Apply in order in the Supabase SQL Editor (or via the Supabase Management API):
 
 1. `supabase/schema.sql` — tables, RLS policies, triggers, RPCs and storage bucket
 2. `supabase/migrations/20270101_db_driven_site.sql` — Storage bucket policies, tracking-log inserts and editorial content support (for projects created from an earlier schema)
-3. `supabase/seed.sql` — full catalog (5 products), reviews, comments, demo orders, payment gateways, delivery partners and complete CMS/tracking settings pointing at Supabase Storage media URLs
+3. `supabase/migrations/20270102_product_gallery_and_checkout.sql` — normalizes product galleries (cover image first, deduplicated, no empty entries) and enforces that `products.gallery` is a JSON array of strings
+4. `supabase/seed.sql` — full catalog (5 products), reviews, comments, demo orders, payment gateways, delivery partners and complete CMS/tracking settings pointing at Supabase Storage media URLs
 
 The schema creates:
 
